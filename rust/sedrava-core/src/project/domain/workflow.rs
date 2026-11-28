@@ -167,7 +167,7 @@ impl Workflow {
             api.push_str("    require subject key\n    require expected key\n    require event key\n    require note length 1 256\n    require note nonblank\n");
             self.events.guards(api, &t.capture);
             writeln!(api,"    transaction {}",json!([{"sql":update,"using":["event","subject","expected"]},{"sql":insert,"using":args}])).unwrap();
-            writeln!(app,"service wf_{id}:\n    origin self\n    path \"/workflow-{id}\"\n    method POST\n    auth session\n    idempotency true\n    refresh list_{n} wf_history{extra_reads}\n    body-field subject wf_selected\n    body-field expected wf_expected\n    body-field event wf_event\n    body-field note wf_note").unwrap();
+            writeln!(app,"service wf_{id}:\n    origin self\n    path \"/workflow-{id}\"\n    method POST\n    auth session\n    idempotency true\n    refresh list_{n} wf_history{extra_reads}\n    generated-key event\n    body-field subject wf_selected\n    body-field expected wf_expected\n    body-field event wf_event\n    body-field note wf_note").unwrap();
             self.events.body(app, &t.capture);
             app.push_str("    response one:\n        kind text\n        affected int32\n        sequence int32\n        replayed bool\n");
         }
@@ -179,7 +179,7 @@ impl Workflow {
         app.push_str("                            row gap 8:\n                                paragraph \"Статус:\"\n                                field w_status\n                            row gap 8:\n                                paragraph \"Версия:\"\n                                field w_revision\n                            remote-pick \"Выбрать для операции\" bindings \"id:wf_selected w_revision:wf_expected\"\n");
     }
     pub fn panel(&self, app: &mut String) {
-        app.push_str("                        heading \"Операции и история\" level 3\n                        paragraph \"Выберите запись из списка. После операции список обновится автоматически; выберите актуальную версию.\"\n                        input wf_selected label \"ID записи\" kind text\n                        input wf_expected label \"Ожидаемая версия\" kind text\n                        input wf_event label \"Новый ID события\" kind text\n                        input wf_note label \"Комментарий\" kind text\n");
+        app.push_str("                        heading \"Операции и история\" level 3\n                        paragraph \"Выберите запись из списка. После операции список обновится автоматически; выберите актуальную версию.\"\n                        input wf_selected label \"ID записи\" kind text\n                        input wf_expected label \"Ожидаемая версия\" kind text\n                        input wf_event label \"ID события (пусто — автоматически)\" kind text\n                        input wf_note label \"Комментарий\" kind text\n");
         for t in &self.transitions {
             writeln!(app,"                        request \"{}\" service wf_{}\n                        remote wf_{}:\n                            field affected\n                            field sequence\n                            field replayed",t.label,t.name,t.name).unwrap();
         }

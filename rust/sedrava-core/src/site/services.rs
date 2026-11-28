@@ -32,6 +32,8 @@ pub(super) struct Service {
     tracked: bool,
     #[serde(skip_serializing_if = "is_false")]
     initial_read: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    generated_key: Option<String>,
     #[serde(skip)]
     body: Option<Expr>,
     #[serde(skip)]
@@ -136,6 +138,7 @@ pub(super) fn parse(blocks: &[&[Line]], program: &Program) -> Result<Services> {
                             | "idempotency"
                             | "refresh"
                             | "initial-read"
+                            | "generated-key"
                     ) =>
                 {
                     if properties.insert(key, value).is_some() {
@@ -286,6 +289,24 @@ pub(super) fn parse(blocks: &[&[Line]], program: &Program) -> Result<Services> {
                 "Refresh requires a typed authenticated mutation receipt and unique read targets",
             ));
         }
+        let generated_key = match properties.get("generated-key") {
+            None => None,
+            Some(field)
+                if method == "POST" && idempotency && !refresh.is_empty() && body.is_none() =>
+            {
+                let value = body_fields
+                    .get(*field)
+                    .ok_or_else(|| header.error("generated-key requires an existing body-field"))?;
+                if expr::infer(value, &program.types)? != Kind::Text {
+                    return Err(header.error("generated-key requires a text body-field"));
+                }
+                Some((*field).to_owned())
+            }
+            _ => {
+                return Err(header
+                    .error("generated-key requires authenticated idempotent POST with refresh"))
+            }
+        };
         services.insert(
             service_name.to_owned(),
             Service {
@@ -299,6 +320,7 @@ pub(super) fn parse(blocks: &[&[Line]], program: &Program) -> Result<Services> {
                 sql_columns: sql_rows.then_some(columns),
                 refresh,
                 tracked: false,
+                generated_key,
                 initial_read: match properties.get("initial-read") {
                     None | Some(&"false") => false,
                     Some(&"true") if matches!(method, "GET" | "POST") => true,
@@ -471,6 +493,18 @@ mod tests {
         assert!(
             build(&prefix.replace("refresh rows", "initial-read true\n    refresh rows")).is_err()
         );
+        let generated = prefix.replace("refresh rows", "refresh rows\n    generated-key id");
+        assert!(build(&generated).is_ok());
+        for bad in [
+            generated.replace("generated-key id", "generated-key unknown"),
+            generated.replace("body-field id value", "body-field id 1"),
+            generated.replace("    refresh rows\n", ""),
+            generated.replace("    idempotency true\n", ""),
+            generated.replace("method POST", "method PUT"),
+            generated.replace("generated-key id", "generated-key id\n    generated-key id"),
+        ] {
+            assert!(build(&bad).is_err(), "{bad}");
+        }
         for s in [
             prefix.replace("refresh rows", "refresh missing"),
             prefix.replace("refresh rows", "refresh rows rows"),

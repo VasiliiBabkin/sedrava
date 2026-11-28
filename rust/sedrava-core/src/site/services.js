@@ -366,7 +366,7 @@ function createService(name, config) {
             if (target.origin !== location.origin || !['http:', 'https:'].includes(target.protocol)) {
                 throw Error('Origin capability mismatch');
             }
-            const body = serviceBodies[name] ? JSON.stringify(serviceBodies[name](values)) : undefined;
+            let body = serviceBodies[name] ? JSON.stringify(serviceBodies[name](values)) : undefined;
             if (body !== undefined && exceedsByteLimit(body, config.maxBytes)) {
                 throw Error('Request exceeds byte limit');
             }
@@ -377,8 +377,15 @@ function createService(name, config) {
                 const signature=JSON.stringify([target.pathname,body]);
                 if(service.pending && (service.pending.owner!==session.principal||service.pending.signature!==signature))
                     throw Error('Восстановите прежние параметры незавершённой записи');
-                service.pending ??= {owner:session.principal,signature,key:crypto.randomUUID()};
-                headers['Idempotency-Key']=service.pending.key;
+                const key=service.pending?.key ?? crypto.randomUUID();
+                if(config.generatedKey) {
+                    const fields=JSON.parse(body);
+                    if(fields[config.generatedKey]==='') fields[config.generatedKey]='g-'+key;
+                    body=JSON.stringify(fields);
+                    if(exceedsByteLimit(body,config.maxBytes)) throw Error('Request exceeds byte limit');
+                }
+                service.pending ??= {owner:session.principal,signature,key};
+                headers['Idempotency-Key']=key;
             }
             if(config.refresh?.length){invalidateDependents(config);renderRemote();}
             const response = await fetch(target.href, {

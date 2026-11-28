@@ -313,7 +313,7 @@ pub(super) fn lower(src: &str) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>)> {
             format!("list_{n}")
         };
         refresh.push_str(&views::View::for_entity(&views, n));
-        writeln!(app,"service create_{n}:\n    origin self\n    path \"/domain-{n}-create\"\n    method POST\n    auth session\n    idempotency true\n    refresh {refresh}\n    body-field id id_{n}").unwrap();
+        writeln!(app,"service create_{n}:\n    origin self\n    path \"/domain-{n}-create\"\n    method POST\n    auth session\n    idempotency true\n    refresh {refresh}\n    generated-key id\n    body-field id id_{n}").unwrap();
         for f in &e.fields {
             writeln!(app, "    body-field {} {}", col(f), state(e, f)).unwrap();
         }
@@ -366,7 +366,7 @@ pub(super) fn lower(src: &str) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>)> {
         for v in &views {
             v.parent_pick(&mut app, n);
         }
-        writeln!(app,"                        heading \"Новая запись\" level 3\n                        input id_{n} label \"ID\" kind text").unwrap();
+        writeln!(app,"                        heading \"Новая запись\" level 3\n                        input id_{n} label \"ID (пусто — автоматически)\" kind text").unwrap();
         for f in &e.fields {
             let widget = if matches!(f.ty, Ty::Bool) {
                 "checkbox"
