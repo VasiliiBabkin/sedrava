@@ -1,0 +1,47 @@
+{
+  "examples/service_directory": {
+    "api_sha256": "c78765293c355e251894e9855a27f34010a030e8cc89dc2747245255df122ed9",
+    "migration_sha256": "96ec5bbedde29600eeb2af1fbc01fd9e1dabd080cabc885fc4ee8cc1fbbc5852",
+    "api_byte_identical": true,
+    "migrations_byte_identical": true,
+    "source_unchanged": true,
+    "page_cursor_services": 3,
+    "selection_read_services": 0
+  },
+  "examples/service_workflow": {
+    "api_sha256": "6ddf235eb7b15e0036f1f6f8640567edee2b948b7a40a7efa9e21b49e80f61ba",
+    "migration_sha256": "2de95d8f083f2922d3a3ba4245ea710fb609be32b0df4a6c47912dc59aff9883",
+    "api_byte_identical": true,
+    "migrations_byte_identical": true,
+    "source_unchanged": true,
+    "page_cursor_services": 5,
+    "selection_read_services": 1
+  },
+  "examples/service_views": {
+    "api_sha256": "42c77421127115d6338f8c01fc4bab4381eb595f64200f72141e9e0cc29c729a",
+    "migration_sha256": "2de95d8f083f2922d3a3ba4245ea710fb609be32b0df4a6c47912dc59aff9883",
+    "api_byte_identical": true,
+    "migrations_byte_identical": true,
+    "source_unchanged": true,
+    "page_cursor_services": 7,
+    "selection_read_services": 1
+  },
+  "examples/service_complete": {
+    "api_sha256": "3e617aced40523eb0a9a03362da5873cf389e47dba63d977573b97ed32af044c",
+    "migration_sha256": "e3d8b896afa7e5af9abd61a817506effcb72f4a76f5a9d5b665d37ed53af32f4",
+    "api_byte_identical": true,
+    "migrations_byte_identical": true,
+    "source_unchanged": true,
+    "page_cursor_services": 7,
+    "selection_read_services": 2
+  },
+  "book/examples/contacts": {
+    "api_sha256": "133ed301d692b5df73f6d7c697b89cef0c80d69ad70dc43a3c15c0c755c3eb2c",
+    "migration_sha256": "b1c03dfb9890ece9753fb30d5b22fe5a7a1c06be69d14187195e47c867cfef3b",
+    "api_byte_identical": true,
+    "migrations_byte_identical": true,
+    "source_unchanged": true,
+    "page_cursor_services": 1,
+    "selection_read_services": 0
+  }
+}

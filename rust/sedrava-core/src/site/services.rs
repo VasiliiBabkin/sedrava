@@ -34,6 +34,10 @@ pub(super) struct Service {
     initial_read: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     generated_key: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    page_cursor: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    selection_read: Option<String>,
     #[serde(skip)]
     body: Option<Expr>,
     #[serde(skip)]
@@ -139,6 +143,8 @@ pub(super) fn parse(blocks: &[&[Line]], program: &Program) -> Result<Services> {
                             | "refresh"
                             | "initial-read"
                             | "generated-key"
+                            | "page-cursor"
+                            | "selection-read"
                     ) =>
                 {
                     if properties.insert(key, value).is_some() {
@@ -307,6 +313,33 @@ pub(super) fn parse(blocks: &[&[Line]], program: &Program) -> Result<Services> {
                     .error("generated-key requires authenticated idempotent POST with refresh"))
             }
         };
+        let bound_text = |property: &str, field: &str| -> Result<Option<String>> {
+            let Some(value) = properties.get(property) else {
+                return Ok(None);
+            };
+            if method != "POST"
+                || !session
+                || !sql_rows
+                || idempotency
+                || !program.persistent.is_empty()
+                || !matches!(
+                    program.states.get(*value),
+                    Some(crate::model::Value::Text(_))
+                )
+                || !matches!(body_fields.get(field),Some(Expr::Ident(id)) if id==*value)
+            {
+                return Err(header.error("Page/selection requires an authenticated SQL read and a direct volatile text state binding"));
+            }
+            Ok(Some((*value).to_owned()))
+        };
+        let page_cursor = bound_text("page-cursor", "after")?;
+        let selection_read = bound_text("selection-read", "subject")?;
+        if page_cursor.is_some() && fields.get("id") != Some(&"text") {
+            return Err(header.error("Page cursor requires a text id in SQL rows"));
+        }
+        if page_cursor.is_some() && page_cursor == selection_read {
+            return Err(header.error("Page cursor and selection must use different states"));
+        }
         services.insert(
             service_name.to_owned(),
             Service {
@@ -321,6 +354,8 @@ pub(super) fn parse(blocks: &[&[Line]], program: &Program) -> Result<Services> {
                 refresh,
                 tracked: false,
                 generated_key,
+                page_cursor,
+                selection_read,
                 initial_read: match properties.get("initial-read") {
                     None | Some(&"false") => false,
                     Some(&"true") if matches!(method, "GET" | "POST") => true,
@@ -353,7 +388,9 @@ pub(super) fn parse(blocks: &[&[Line]], program: &Program) -> Result<Services> {
         service.tracked = true;
     }
     for service in services.values() {
-        if service.initial_read
+        if (service.initial_read
+            || service.page_cursor.is_some()
+            || service.selection_read.is_some())
             && (!service.tracked
                 || !service.allows_remote_pick()
                 || service.cache
@@ -361,7 +398,8 @@ pub(super) fn parse(blocks: &[&[Line]], program: &Program) -> Result<Services> {
                 || !service.refresh.is_empty())
         {
             return Err(crate::model::Error(
-                "E_HTTP: initial-read requires tracked authenticated SQL rows".into(),
+                "E_HTTP: Initial/page/selection reads require tracked authenticated SQL rows"
+                    .into(),
             ));
         }
     }
@@ -505,6 +543,29 @@ mod tests {
         ] {
             assert!(build(&bad).is_err(), "{bad}");
         }
+        let paged = prefix.replacen(
+            "auth session\n",
+            "method POST\n    auth session\n    page-cursor value\n    body-field after value\n",
+            1,
+        );
+        assert!(build(&paged).is_ok());
+        for bad in [
+            paged.replace("page-cursor value", "page-cursor missing"),
+            paged.replace("body-field after value", "body-field after \"x\""),
+            paged.replace("id text", "id int32"),
+            paged.replace("    refresh rows\n", ""),
+            paged.replace("state value = \"x\"", "state value = \"x\"\npersist value"),
+        ] {
+            assert!(build(&bad).is_err(), "{bad}");
+        }
+        let selected = paged
+            .replace("page-cursor value", "selection-read value")
+            .replace("body-field after value", "body-field subject value");
+        assert!(build(&selected).is_ok());
+        assert!(
+            build(&selected.replace("body-field subject value", "body-field subject \"x\""))
+                .is_err()
+        );
         for s in [
             prefix.replace("refresh rows", "refresh missing"),
             prefix.replace("refresh rows", "refresh rows rows"),

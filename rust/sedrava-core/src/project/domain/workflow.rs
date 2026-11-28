@@ -172,18 +172,18 @@ impl Workflow {
             app.push_str("    response one:\n        kind text\n        affected int32\n        sequence int32\n        replayed bool\n");
         }
         writeln!(api,"route POST \"/workflow-history\":\n    param subject: text\n    param after: text\n    require subject key\n    require after length 0 128\n    query \"SELECT id,kind,beforestate,afterstate,note{} FROM h_{n} WHERE subject=? AND id>? ORDER BY id LIMIT 20\"",self.events.columns()).unwrap();
-        app.push_str("service wf_history:\n    origin self\n    path \"/workflow-history\"\n    method POST\n    auth session\n    body-field subject wf_selected\n    body-field after wf_after\n    max-items 20\n    response sql-rows:\n        id text\n        kind text\n        beforestate text\n        afterstate text\n        note text\n");
+        app.push_str("service wf_history:\n    origin self\n    path \"/workflow-history\"\n    method POST\n    auth session\n    selection-read wf_selected\n    page-cursor wf_after\n    body-field subject wf_selected\n    body-field after wf_after\n    max-items 20\n    response sql-rows:\n        id text\n        kind text\n        beforestate text\n        afterstate text\n        note text\n");
         self.events.response(app);
     }
     pub fn pick(&self, app: &mut String) {
         app.push_str("                            row gap 8:\n                                paragraph \"Статус:\"\n                                field w_status\n                            row gap 8:\n                                paragraph \"Версия:\"\n                                field w_revision\n                            remote-pick \"Выбрать для операции\" bindings \"id:wf_selected w_revision:wf_expected\"\n");
     }
     pub fn panel(&self, app: &mut String) {
-        app.push_str("                        heading \"Операции и история\" level 3\n                        paragraph \"Выберите запись из списка. После операции список обновится автоматически; выберите актуальную версию.\"\n                        input wf_selected label \"ID записи\" kind text\n                        input wf_expected label \"Ожидаемая версия\" kind text\n                        input wf_event label \"ID события (пусто — автоматически)\" kind text\n                        input wf_note label \"Комментарий\" kind text\n");
+        app.push_str("                        heading \"Операции и история\" level 3\n                        paragraph \"Выберите запись из списка — история загрузится автоматически. После операции список обновится автоматически; выберите актуальную версию.\"\n                        input wf_selected label \"ID записи\" kind text\n                        input wf_expected label \"Ожидаемая версия\" kind text\n                        input wf_event label \"ID события (пусто — автоматически)\" kind text\n                        input wf_note label \"Комментарий\" kind text\n");
         for t in &self.transitions {
             writeln!(app,"                        request \"{}\" service wf_{}\n                        remote wf_{}:\n                            field affected\n                            field sequence\n                            field replayed",t.label,t.name,t.name).unwrap();
         }
-        app.push_str("                        input wf_after label \"История после ID\" kind text\n                        request \"Загрузить историю\" service wf_history\n                        remote wf_history:\n                            field id\n                            field kind\n                            field beforestate\n                            field afterstate\n                            field note\n");
+        app.push_str("                        input wf_after label \"История после ID\" kind text\n                        request \"Обновить историю\" service wf_history\n                        remote wf_history:\n                            field id\n                            field kind\n                            field beforestate\n                            field afterstate\n                            field note\n");
         self.events.display(app);
     }
 }

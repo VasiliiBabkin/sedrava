@@ -1,0 +1,1 @@
+PASS A40c Chromium: 40 tickets, exact-full last page and empty recovery, filtered paging, 23-event history, automatic history/totals on selection, reset cursor, no typed-ID fetch, logout; POST requests 15

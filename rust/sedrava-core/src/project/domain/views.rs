@@ -196,7 +196,7 @@ impl View {
                 .map(|(f, _)| format!(",SUM(ev_{f}) AS total_{f}"))
                 .collect::<String>();
             writeln!(api,"    param subject: text\n    require subject key\n    query \"SELECT subject,COUNT(*) AS total{cols} FROM h_{} WHERE subject=? GROUP BY subject LIMIT 1\"",e.name).unwrap();
-            app.push_str("    body-field subject wf_selected\n    max-items 1\n    response sql-rows:\n        subject text\n        total int32\n");
+            app.push_str("    selection-read wf_selected\n    body-field subject wf_selected\n    max-items 1\n    response sql-rows:\n        subject text\n        total int32\n");
             for (f, _) in fields {
                 writeln!(app, "        total_{f} int32").unwrap();
             }
@@ -243,7 +243,7 @@ impl View {
             cols.join(",")
         )
         .unwrap();
-        writeln!(app, "    body-field after va_{n}").unwrap();
+        writeln!(app, "    page-cursor va_{n}\n    body-field after va_{n}").unwrap();
         if matches!(self.mode, Mode::Filter(..)) {
             writeln!(app, "    body-field value vf_{n}").unwrap();
         }

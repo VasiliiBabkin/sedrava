@@ -15,6 +15,7 @@ function flushReactiveReads() {
     if (!session || sessionBusy || reactiveWriteBusy() || invalidInput()) return;
     for (const [name,s] of Object.entries(services)) {
         const initial=serviceConfigs[name].initialRead && !s.requested && !Object.values(services).some(x=>x.pending);
+        if (serviceConfigs[name].selectionRead && Object.values(services).some(x=>x.pending)) continue;
         if ((s.refreshNeeded || initial) && !s.controller && !s.manuallyCancelled &&
             [...document.querySelectorAll('[data-remote]')].some(p=>p.dataset.remote===name && !p.closest('[hidden]'))) {
             s.load();
@@ -226,7 +227,21 @@ function renderRemote(values = resolved(state)) {
                             }
                             if (!validate(next)) throw Error('Selection rejected');
                             const action=button.dataset.remotePickAction;
-                            if (!commit(action?perform(action,next):next)) throw Error('Selection rejected');
+                            const candidate=action?perform(action,next):next;
+                            const targets=button.dataset.remotePick.split(/\s+/).map(b=>b.split(':')[1]);
+                            const selected=Object.entries(serviceConfigs).filter(([_,c])=>c.selectionRead && targets.includes(c.selectionRead));
+                            for(const [_,c] of selected) {
+                                if(c.pageCursor && candidate[c.selectionRead]!==state[c.selectionRead]) candidate[c.pageCursor]='';
+                            }
+                            if (!commit(candidate)) throw Error('Selection rejected');
+                            for(const [n,c] of selected) {
+                                if(state[c.selectionRead] && !services[n].controller &&
+                                    (services[n].status!=='success' || services[n].resultSignature!==serviceSignature(n,resolved(state)))) {
+                                    services[n].refreshNeeded=true;
+                                    services[n].manuallyCancelled=false;
+                                }
+                            }
+                            flushReactiveReads();
                         } catch(error) { showError('Remote selection rejected: '+error.message); }
                     };
                 }
@@ -243,6 +258,28 @@ function renderRemote(values = resolved(state)) {
             items.append(element('p', 'No matching data'));
         }
         panel.querySelector('[data-remote-results]').replaceChildren(items);
+        if(config.pageCursor) {
+            panel.querySelector('[data-page-controls]')?.remove();
+            const controls=element('div');controls.dataset.pageControls='';
+            const sequence=service.sequence;
+            const fresh=()=>!!session && !sessionBusy && !reactiveWriteBusy() && !invalidInput() &&
+                service.sequence===sequence && service.status==='success' &&
+                service.resultSignature===serviceSignature(name,resolved(state));
+            const page=(label,cursor,enabled,kind)=>{
+                const b=element('button',label);b.type='button';b.dataset.page=kind;
+                b.disabled=!enabled;
+                b.onclick=()=>{
+                    if(!b.isConnected || b.closest('[hidden]') || !fresh()) return;
+                    if(commit({...state,[config.pageCursor]:cursor})) service.load();
+                };
+                controls.append(b);
+            };
+            const raw=service.data;
+            page('Первая страница','',fresh() && state[config.pageCursor]!=='','first');
+            const last=Array.isArray(raw) && raw.length===config.maxItems ? raw.at(-1).id : null;
+            page('Следующая страница',last,fresh() && typeof last==='string' && last!=='' && last!==state[config.pageCursor],'next');
+            panel.append(controls);
+        }
     }
 }
 
@@ -274,6 +311,7 @@ function createService(name, config) {
         const signature=config.tracked?serviceSignature(name,values):null;
         if (service.path === path && service.readSignature===signature) return;
         service.readSignature=signature;
+        if(config.selectionRead) service.refreshNeeded=false;
         invalidateRequest();
         service.path = path;
         service.status = 'idle';
@@ -335,7 +373,7 @@ function createService(name, config) {
 
     async function load() {
         if (invalidInput()) return;
-        if(config.initialRead && service.controller) return;
+        if((config.initialRead || config.selectionRead || config.pageCursor) && service.controller) return;
         if ((config.tracked || config.refresh?.length) && reactiveWriteBusy()) return;
         if(config.session && (!session || sessionBusy)){
             service.status='error';service.error='Требуется вход';service.data=null;renderRemote();return;
