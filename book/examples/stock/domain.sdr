@@ -1,0 +1,11 @@
+application "Учебный склад"
+access session read write
+
+entity category "Категории":
+    name: text 1 80 label "Название"
+
+entity product "Товары":
+    category: ref category label "Категория"
+    name: text 1 80 label "Название"
+    quantity: int 0 10000 label "Количество"
+    active: bool label "Активен"
