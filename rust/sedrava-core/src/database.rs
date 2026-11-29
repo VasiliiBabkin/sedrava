@@ -21,6 +21,7 @@ enum Guard {
     NonBlank(usize),
     Key(usize),
     Date(usize),
+    Successor(usize, usize),
 }
 impl Guard {
     fn parse(raw: &str, params: &[(String, Type)]) -> Result<Self> {
@@ -44,6 +45,12 @@ impl Guard {
             ("nonblank", [], Type::Text) => Ok(Self::NonBlank(index)),
             ("key", [], Type::Text) => Ok(Self::Key(index)),
             ("date", [], Type::Text) => Ok(Self::Date(index)),
+            ("successor", [previous], Type::Int) => {
+                let j=params.iter().position(|(n,t)|n==previous && *t==Type::Int).ok_or_else(invalid)?;
+                if j==index {return Err(invalid());}
+                Ok(Self::Successor(index,j))
+            }
+
             _ => Err(invalid()),
         }
     }
@@ -52,6 +59,7 @@ impl Guard {
             Self::IntRange(i, lo, hi) => matches!(values.get(*i), Some(Cell::Int(n)) if (lo..=hi).contains(&n)),
             Self::TextLength(i, lo, hi) => matches!(values.get(*i), Some(Cell::Text(s)) if (*lo..=*hi).contains(&s.chars().count())),
             Self::NonBlank(i) => matches!(values.get(*i), Some(Cell::Text(s)) if !s.trim().is_empty()),
+            Self::Successor(i,j) => matches!((values.get(*i),values.get(*j)),(Some(Cell::Int(next)),Some(Cell::Int(old))) if *old>=0 && old.checked_add(1)==Some(*next)),
             Self::Date(i) => matches!(values.get(*i), Some(Cell::Text(s)) if valid_date(s)),
             Self::Key(i) => matches!(values.get(*i), Some(Cell::Text(s)) if !s.is_empty() && s.len() <= 128 && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b,b'_'|b'-'|b'.'))),
         }
@@ -215,6 +223,17 @@ mod guard_tests {
         for values in [bound(0,"a-1","Я🙂"),bound(10,"x","я")] { p.validate_guards(&values).unwrap(); }
         for values in [bound(-1,"a","x"),bound(11,"a","x"),bound(1,"a/b","x"),bound(1,"a","   "),bound(1,"a","абв"),bound(1,"a","\u{2003}")] {
             assert!(p.validate_guards(&values).is_err());
+        }
+    }
+    #[test]
+    fn successor_guard() {
+        let p=parse("database Revision\n    param next: int\n    param old: int\n    require next successor old\n    execute \"UPDATE items SET version=? WHERE version=?\"\n").unwrap();
+        for (next,old,ok) in [(1,0,true),(2,1,true),(i32::MAX,i32::MAX-1,true),(0,0,false),(2,0,false),(0,-1,false),(i32::MIN,i32::MAX,false)] {
+            assert_eq!(p.validate_guards(&[Cell::Int(next),Cell::Int(old)]).is_ok(),ok);
+        }
+        for rule in ["require next successor next","require next successor missing"] {
+            let source=format!("database Revision\n    param next: int\n    param old: int\n    {rule}\n    execute \"UPDATE items SET version=? WHERE version=?\"\n");
+            assert!(parse(&source).is_err());
         }
     }
     #[test]

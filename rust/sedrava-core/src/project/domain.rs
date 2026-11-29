@@ -1,4 +1,5 @@
 //! A33: bounded declarative directory applications lowered to existing project DSLs.
+mod editing;
 mod events;
 mod views;
 mod workflow;
@@ -25,6 +26,7 @@ struct Entity {
     name: String,
     label: String,
     fields: Vec<Field>,
+    editable: bool,
 }
 
 fn error(line: usize, message: &str) -> Error {
@@ -87,7 +89,16 @@ fn parse(src: &str) -> Result<(String, Vec<Entity>)> {
                 name: id.into(),
                 label: label(raw, n)?,
                 fields: vec![],
+                editable: false,
             });
+        } else if line == "    editable" {
+            let e = entities
+                .last_mut()
+                .ok_or_else(|| error(n, "editable outside entity"))?;
+            if e.editable || !e.fields.is_empty() {
+                return Err(error(n, "editable must occur once before fields"));
+            }
+            e.editable = true;
         } else {
             let rest = line
                 .strip_prefix("    ")
@@ -186,6 +197,22 @@ fn col(f: &Field) -> String {
 fn table(e: &Entity) -> String {
     format!("d_{}", e.name)
 }
+fn field_guards(e: &Entity, api: &mut String) {
+    for f in &e.fields {
+        let c = col(f);
+        match &f.ty {
+            Ty::Text(a, b) => {
+                writeln!(api, "    require {c} length {a} {b}").unwrap();
+                if *a > 0 {
+                    writeln!(api, "    require {c} nonblank").unwrap();
+                }
+            }
+            Ty::Int(a, b) => writeln!(api, "    require {c} range {a} {b}").unwrap(),
+            Ty::Ref(_) => writeln!(api, "    require {c} key").unwrap(),
+            Ty::Bool => {}
+        }
+    }
+}
 pub(super) fn lower(src: &str) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>)> {
     if src.len() > 16384 {
         return Err(error(1, "source budget"));
@@ -194,6 +221,12 @@ pub(super) fn lower(src: &str) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>)> {
     let schema = src.split_once("\nworkflow ").map(|(s, _)| s).unwrap_or(src);
     let (title, entities) = parse(schema)?;
     let workflow = workflow::Workflow::parse(src, &entities)?;
+    if workflow
+        .as_ref()
+        .is_some_and(|w| entities.iter().any(|e| e.name == w.target && e.editable))
+    {
+        return Err(error(1, "editable workflow entity is not supported"));
+    }
     let views = views::View::parse(view_src, &entities, workflow.as_ref())?;
     let mut app = format!(
         "webapp \"{title}\"\nstate section = \"{}\"\n",
@@ -210,6 +243,9 @@ pub(super) fn lower(src: &str) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>)> {
         .unwrap();
         for f in &e.fields {
             writeln!(app, "state {} = {}", state(e, f), default(&f.ty)).unwrap();
+        }
+        if e.editable {
+            editing::states(e, &mut app);
         }
     }
     if let Some(w) = &workflow {
@@ -242,10 +278,16 @@ pub(super) fn lower(src: &str) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>)> {
         if wf.is_some() {
             ddl.extend(["w_status TEXT".into(), "w_revision TEXT".into()]);
         }
+        if e.editable {
+            ddl.push("e_revision INT".into());
+        }
         // Fingerprint the typed semantic contract, not labels or presentation.
         // A digest in the existing migration name uses the NativeLog immutable
         // history gate without changing its file format or introducing an extra write.
-        let contract = json!({"format":"domain-contract-v1","entity":n,"fields":e.fields.iter().map(|f|json!([f.name,f.ty])).collect::<Vec<_>>(),"workflow":wf.map(|w|w.contract())});
+        let mut contract = json!({"format":"domain-contract-v1","entity":n,"fields":e.fields.iter().map(|f|json!([f.name,f.ty])).collect::<Vec<_>>(),"workflow":wf.map(|w|w.contract())});
+        if e.editable {
+            contract["editing"] = json!("monotonic-i32-v1");
+        }
         let hash = format!(
             "{:x}",
             Sha256::digest(
@@ -261,7 +303,7 @@ pub(super) fn lower(src: &str) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>)> {
                 steps.push(json!({"version":steps.len()+1,"name":format!("fk_{n}_{}",f.name),"sql":format!("ALTER TABLE {t} ADD FOREIGN KEY ({c}) REFERENCES d_{parent}(id);")}));
             }
         }
-        writeln!(api,"route POST \"/domain-{n}-list\":\n    param after: text\n    require after length 0 128\n    query \"SELECT {} FROM {t} WHERE id>? ORDER BY id LIMIT 20\"",if wf.is_some(){format!("{},w_status,w_revision",columns.join(","))}else{columns.join(",")}).unwrap();
+        writeln!(api,"route POST \"/domain-{n}-list\":\n    param after: text\n    require after length 0 128\n    query \"SELECT {} FROM {t} WHERE id>? ORDER BY id LIMIT 20\"",if wf.is_some(){format!("{},w_status,w_revision",columns.join(","))}else if e.editable{format!("{},e_revision",columns.join(","))}else{columns.join(",")}).unwrap();
         writeln!(
             api,
             "route POST \"/domain-{n}-create\":\n    param id: text"
@@ -274,23 +316,18 @@ pub(super) fn lower(src: &str) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>)> {
             w.events.params(&mut api, &BTreeSet::new());
         }
         writeln!(api, "    require id key").unwrap();
-        for f in &e.fields {
-            let c = col(f);
-            match &f.ty {
-                Ty::Text(a, b) => {
-                    writeln!(api, "    require {c} length {a} {b}").unwrap();
-                    if *a > 0 {
-                        writeln!(api, "    require {c} nonblank").unwrap();
-                    }
-                }
-                Ty::Int(a, b) => writeln!(api, "    require {c} range {a} {b}").unwrap(),
-                Ty::Ref(_) => writeln!(api, "    require {c} key").unwrap(),
-                Ty::Bool => {}
-            }
-        }
+        field_guards(e, &mut api);
         if let Some(w) = wf {
             w.events.guards(&mut api, &BTreeSet::new());
             w.create(&mut api, &columns);
+        } else if e.editable {
+            writeln!(
+                api,
+                "    execute \"INSERT INTO {t} ({},e_revision) VALUES ({},0)\"",
+                columns.join(","),
+                vec!["?"; columns.len()].join(",")
+            )
+            .unwrap();
         } else {
             writeln!(
                 api,
@@ -307,6 +344,9 @@ pub(super) fn lower(src: &str) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>)> {
         if wf.is_some() {
             app.push_str("        w_status text\n        w_revision text\n");
         }
+        if e.editable {
+            app.push_str("        e_revision int32\n");
+        }
         let mut refresh = if wf.is_some() {
             format!("list_{n} wf_history")
         } else {
@@ -321,6 +361,9 @@ pub(super) fn lower(src: &str) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>)> {
             w.events.body(&mut app, &BTreeSet::new());
         }
         app.push_str("    response one:\n        kind text\n        affected int32\n        sequence int32\n        replayed bool\n");
+        if e.editable {
+            editing::services(e, &mut app, &mut api, &refresh);
+        }
     }
     if let Some(w) = &workflow {
         w.schema(&mut steps);
@@ -356,6 +399,9 @@ pub(super) fn lower(src: &str) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>)> {
         if let Some(w) = workflow.as_ref().filter(|w| w.target == e.name) {
             w.pick(&mut app);
         }
+        if e.editable {
+            editing::pick(e, &mut app);
+        }
         for child in &entities {
             for f in &child.fields {
                 if matches!(&f.ty,Ty::Ref(parent) if parent==n) {
@@ -387,6 +433,9 @@ pub(super) fn lower(src: &str) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>)> {
         writeln!(app,"                        request \"Сохранить\" service create_{n}\n                        remote create_{n}:\n                            field affected\n                            field sequence\n                            field replayed").unwrap();
         if let Some(w) = workflow.as_ref().filter(|w| w.target == e.name) {
             w.panel(&mut app);
+        }
+        if e.editable {
+            editing::panel(e, &mut app);
         }
         for v in views.iter().filter(|v| v.target() == n) {
             v.panel(&mut app, e, workflow.as_ref());
@@ -470,6 +519,25 @@ mod tests {
             GOOD.to_owned()+"view unknown \"Unknown\" from site where status = open\n",
             GOOD.replace("floors:","status:")+"workflow site:\n    initial open\n    transition close \"Close\" from open to closed\nreport statuses \"Statuses\" from site group status count\n",
         ]{assert!(lower(&bad).is_err(),"{bad}");}
+    }
+
+    #[test]
+    fn editing_contract() {
+        let source = GOOD.replace(
+            "entity site \"Sites\":",
+            "entity site \"Sites\":\n    editable",
+        );
+        let a = lower(&source).unwrap();
+        assert_eq!(a, lower(&source).unwrap());
+        assert_ne!(a.2, lower(GOOD).unwrap().2);
+        let api = std::str::from_utf8(&a.1).unwrap();
+        let app = std::str::from_utf8(&a.0).unwrap();
+        assert!(api.contains("require next successor expected"));
+        assert!(api.contains("WHERE id=? AND e_revision=?"));
+        assert!(crate::server::sql_api::parse(api).is_ok());
+        assert!(crate::site::webapp::generate(app, None).is_ok());
+        assert!(lower(&(source.clone()+"workflow site:\n    initial open\n    transition close \"Close\" from open to closed\n")).is_err());
+        assert!(lower(&source.replace("    editable", "    editable\n    editable")).is_err());
     }
 
     #[test]

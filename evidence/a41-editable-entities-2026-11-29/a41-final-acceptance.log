@@ -1,0 +1,2 @@
+PASS A41 Chromium: typed row selection, edit form, exact lost-response replay, changed draft refusal, refreshed list and reader rejection; writes 3
+PASS A41 32 direct HTTP; typed edit, successor guard, roles, FK, two-writer race, ABA refusal, replay, immutable package, restart, schema drift refusal
