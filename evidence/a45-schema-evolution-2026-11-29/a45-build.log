@@ -1,0 +1,3 @@
+    Blocking waiting for file lock on build directory
+   Compiling sedrava-core v0.12.0-alpha.5 (/var/www/popizdim_tf7_usr/data/.sedrava-dev/a45-lang/rust/sedrava-core)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 36.11s

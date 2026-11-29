@@ -29,6 +29,7 @@ struct Entity {
     fields: Vec<Field>,
     editable: bool,
     deletable: bool,
+    extension: bool,
 }
 
 fn error(line: usize, message: &str) -> Error {
@@ -77,7 +78,17 @@ fn parse(src: &str) -> Result<(String, Vec<Entity>)> {
     let mut names = BTreeSet::new();
     for (i, line) in lines {
         let n = i + 1;
-        if let Some(rest) = line.strip_prefix("entity ") {
+        let extension = line.starts_with("extend entity ");
+        if let Some(rest) = line
+            .strip_prefix("entity ")
+            .or_else(|| line.strip_prefix("extend entity "))
+        {
+            if extension && entities.is_empty() {
+                return Err(error(n, "extension requires an existing base entity"));
+            }
+            if !extension && entities.last().is_some_and(|e| e.extension) {
+                return Err(error(n, "base entities must precede extensions"));
+            }
             let rest = rest
                 .strip_suffix(':')
                 .ok_or_else(|| error(n, "expected entity NAME LABEL:"))?;
@@ -93,6 +104,7 @@ fn parse(src: &str) -> Result<(String, Vec<Entity>)> {
                 fields: vec![],
                 editable: false,
                 deletable: false,
+                extension,
             });
         } else if line == "    editable" {
             let e = entities
@@ -241,6 +253,12 @@ pub(super) fn lower(src: &str) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>)> {
     {
         return Err(error(1, "editable workflow entity is not supported"));
     }
+    if workflow
+        .as_ref()
+        .is_some_and(|w| entities.iter().any(|e| e.name == w.target && e.extension))
+    {
+        return Err(error(1, "workflow target must be a base entity"));
+    }
     let views = views::View::parse(view_src, &entities, workflow.as_ref())?;
     let mut app = format!(
         "webapp \"{title}\"\nstate section = \"{}\"\n",
@@ -286,7 +304,16 @@ pub(super) fn lower(src: &str) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>)> {
     for v in &views {
         v.action(&mut app);
     }
+    let mut history_emitted = false;
     for e in &entities {
+        // Preserve the entire pre-extension migration prefix, including the
+        // workflow history table/index/FK emitted after all base entities.
+        if e.extension && !history_emitted {
+            if let Some(w) = &workflow {
+                w.schema(&mut steps);
+            }
+            history_emitted = true;
+        }
         let t = table(e);
         let n = &e.name;
         let mut columns = vec!["id".to_owned()];
@@ -395,7 +422,9 @@ pub(super) fn lower(src: &str) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>)> {
         }
     }
     if let Some(w) = &workflow {
-        w.schema(&mut steps);
+        if !history_emitted {
+            w.schema(&mut steps);
+        }
         w.services(
             &mut app,
             &mut api,
@@ -504,6 +533,41 @@ mod tests {
         assert_eq!(aa, steps(&b.2)[..4]);
         assert!(crate::site::webapp::generate(std::str::from_utf8(&a.0).unwrap(), None).is_ok());
         assert!(crate::server::sql_api::parse(std::str::from_utf8(&a.1).unwrap()).is_ok());
+    }
+    #[test]
+    fn additive_extensions_keep_workflow_history_prefix() {
+        let base = format!("{GOOD}workflow site:\n    initial open\n    transition close \"Close\" from open to closed\n");
+        let extension =
+            "extend entity inspection \"Inspections\":\n    site: ref site label \"Site\"\n";
+        let candidate = base.replace("workflow site:", &format!("{extension}workflow site:"));
+        let a = lower(&base).unwrap();
+        let b = lower(&candidate).unwrap();
+        let steps = |raw: &[u8]| {
+            serde_json::from_slice::<serde_json::Value>(raw).unwrap()["steps"]
+                .as_array()
+                .unwrap()
+                .clone()
+        };
+        let old = steps(&a.2);
+        let new = steps(&b.2);
+        assert_eq!(new.len(), old.len() + 3);
+        assert_eq!(old, new[..old.len()]);
+        assert_eq!(b, lower(&candidate).unwrap());
+        assert!(crate::site::webapp::generate(std::str::from_utf8(&b.0).unwrap(), None).is_ok());
+        assert!(crate::server::sql_api::parse(std::str::from_utf8(&b.1).unwrap()).is_ok());
+        let normal = candidate.replace("extend entity", "entity");
+        assert_ne!(old, steps(&lower(&normal).unwrap().2)[..old.len()]);
+        assert!(lower(&candidate.replace("workflow site:", "workflow inspection:")).is_err());
+        assert!(lower(&candidate.replace("entity client", "extend entity client")).is_err());
+        assert!(lower(
+            &candidate
+                .replace("entity site", "extend entity site")
+                .replace("extend entity inspection", "entity inspection")
+        )
+        .is_err());
+        let next = candidate.replace("workflow site:", "extend entity certificate \"Certificates\":\n    inspection: ref inspection label \"Inspection\"\nworkflow site:");
+        let next_steps = steps(&lower(&next).unwrap().2);
+        assert_eq!(new, next_steps[..new.len()]);
     }
     #[test]
     fn workflow_contract() {
