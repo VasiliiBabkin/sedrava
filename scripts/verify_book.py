@@ -16,7 +16,7 @@ with tempfile.TemporaryDirectory(prefix="sedrava-book-") as t:
     assert json.loads(run("run","counter.sdr","increment","decrement",cwd=d))["count"]==0
     run("run","counter.sdr","decrement",cwd=d,ok=False)
     run("build","web","counter.sdr","--output","counter.html",cwd=d);assert (d/"counter.html").is_file()
-    for source,n in [(ROOT/"book/examples/contacts",1),(ROOT/"book/examples/stock",4),(ROOT/"examples/service_complete",13)]:
+    for source,n in [(ROOT/"book/examples/contacts",1),(ROOT/"book/examples/stock",4),(ROOT/"book/examples/tasks",4),(ROOT/"examples/service_complete",13)]:
         project=d/source.name
         project.mkdir()
         for f in ("domain.sdr","sedrava-project.json"):shutil.copy2(source/f,project/f)
@@ -25,4 +25,4 @@ with tempfile.TemporaryDirectory(prefix="sedrava-book-") as t:
         assert len(json.loads((build/"migrations.json").read_text())["steps"])==n
         package=d/(source.name+"-package")
         run("package","--output",package,cwd=project);run("project","verify-package",package,cwd=project)
-print("PASS book alpha.4: counter check/test/run/negative/web; contacts, stock and service journal test/build/package/verify")
+print("PASS book alpha.4: counter check/test/run/negative/web; contacts, stock, tasks and service journal test/build/package/verify")
