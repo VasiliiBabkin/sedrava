@@ -1,0 +1,10 @@
+application "Учебные задачи"
+access session read write
+
+entity task "Задачи":
+    name: text 1 80 label "Название"
+
+workflow task:
+    initial open
+    transition finish "Завершить" from open to done
+    transition reopen "Открыть снова" from done to open
