@@ -1,0 +1,25 @@
+{
+  "archive": "/var/www/popizdim_tf7_usr/data/.sedrava-dev/a43-dist/final/sedrava-platform-0.12.0-alpha.5-sql-0.1.0-alpha.2-linux-x86_64.tar.gz",
+  "archive_bytes": 6190026,
+  "archive_sha256": "3f58725d3676d3ea9aa4c68fcdf6e5507d2107a2cd5e1d675baf84fd4ccc8090",
+  "binaries": {
+    "sedrava": "fc2cdc33191b70fc37a60e7c10a2ba077eb3bd69ad76a70b7c2930db33b4c5db",
+    "sedravasql": "bdad1dbf20d012c48ce553ee7fb9a54e339e62eaed294e806943bff8e3ecb034",
+    "sedravasql-native-preview": "3df4d956ec09cd81ecbde7a7e7e6922a29fcf81a15f90c638e1412278d55efba"
+  },
+  "channel": "experimental",
+  "compiler": "rustc 1.100.0 (0ef1bc386 2026-11-09)\nbinary: rustc\ncommit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a\ncommit-date: 2026-11-09\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.0\nLLVM version: 23.1.5",
+  "distribution": "0.12.0-alpha.5-sql-0.1.0-alpha.2",
+  "format": 1,
+  "limitations": "Source and binary hashes are provenance records, not signatures.",
+  "sources": {
+    "sedrava": "261cc19f60eb049825e9ab51621fcf9dff20628f",
+    "sedravasql": "b36a628c95598a3e8e04b40ebf9c86cdc20e0604"
+  },
+  "target": "x86_64-unknown-linux-gnu",
+  "versions": {
+    "native-engine": "0.0.2",
+    "sedrava": "0.12.0-alpha.5",
+    "sedravasql": "0.1.0-alpha.2"
+  }
+}

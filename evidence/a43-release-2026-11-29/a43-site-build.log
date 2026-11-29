@@ -1,0 +1,51 @@
+
+> sedrava-site@0.1.0 build
+> astro build
+
+07:37:42 [vite] [optimizer] bundling dependencies...
+07:37:49 [content] Syncing content
+07:37:52 [content] Synced content
+07:37:52 [types] Generated 11.41s
+07:37:52 [build] output: "static"
+07:37:52 [build] mode: "static"
+07:37:52 [build] directory: /var/www/popizdim_tf7_usr/data/.sedrava-dev/a43-site/dist/
+07:37:52 [build] Collecting build info...
+07:37:52 [build] ✓ Completed in 14.05s.
+07:37:52 [build] Building static entrypoints...
+07:37:57 [vite] ✓ built in 4.57s
+07:37:58 [vite] ✓ built in 668ms
+07:37:58 [build] Rearranging server assets...
+
+ generating static routes
+07:37:58   ├─ /404.html (+273ms)
+07:37:58   ├─ /benchmarks/index.html (+159ms)
+07:37:59   ├─ /examples/index.html (+61ms)
+07:37:59   ├─ /getting-started/index.html (+80ms)
+07:37:59   ├─ /index.html (+162ms)
+07:37:59   ├─ /language-overview/index.html (+184ms)
+07:37:59   ├─ /platform/index.html (+60ms)
+07:37:59   ├─ /releases/index.html (+74ms)
+07:37:59   ├─ /roadmap/index.html (+22ms)
+07:37:59   ├─ /ru/index.html (+49ms)
+07:37:59   ├─ /ru/benchmarks/index.html (+14ms)
+07:37:59   ├─ /ru/examples/index.html (+11ms)
+07:37:59   ├─ /ru/getting-started/index.html (+12ms)
+07:37:59   ├─ /ru/language-overview/index.html (+29ms)
+07:37:59   ├─ /ru/platform/index.html (+55ms)
+07:37:59   ├─ /ru/releases/index.html (+40ms)
+07:37:59   ├─ /ru/roadmap/index.html (+109ms)
+07:38:00   ├─ /ru/rust-native/index.html (+52ms)
+07:38:00   ├─ /ru/sedravasql/index.html (+52ms)
+07:38:00   ├─ /ru/text-010/index.html (+88ms)
+07:38:00   ├─ /rust-native/index.html (+91ms)
+07:38:00   ├─ /sedravasql/index.html (+34ms)
+07:38:00   ├─ /text-010/index.html (+29ms)
+07:38:00 ✓ Completed in 2.17s.
+
+07:38:00 [build] ✓ Completed in 7.82s.
+07:38:00 [starlight:pagefind] Building search index with Pagefind...
+07:38:00 [starlight:pagefind] Found 23 HTML files.
+07:38:01 [starlight:pagefind] Finished building search index in 692ms.
+07:38:01 [@astrojs/sitemap] `sitemap-index.xml` created at `dist`
+07:38:01 [build] 23 page(s) built in 22.69s
+07:38:01 [build] Complete!

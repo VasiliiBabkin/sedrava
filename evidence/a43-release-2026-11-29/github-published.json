@@ -1,0 +1,52 @@
+{
+  "id": 462078034,
+  "tag": "v0.12.0-alpha.5",
+  "sha": "261cc19f60eb049825e9ab51621fcf9dff20628f",
+  "draft": false,
+  "assets": [
+    {
+      "name": "domain.sdr",
+      "size": 1643,
+      "digest": "sha256:4ff62e858410a7d7945570c0bd69dea4b4f9c8b977ce4c5e65be10200b55584b"
+    },
+    {
+      "name": "install_platform_a43.sh",
+      "size": 3692,
+      "digest": "sha256:cb28ebb38efcce58ceba50da87790c9321a58948b790929057e899b9ce849d02"
+    },
+    {
+      "name": "manifest.json",
+      "size": 995,
+      "digest": "sha256:d427ac06bf8a8254ada9faac70a7993e381fb90fdee7fbd845e71b3ffc9fb575"
+    },
+    {
+      "name": "PLATFORM_RELEASE_A43.ru.md",
+      "size": 5432,
+      "digest": "sha256:5b581a225cd4e49a132b8bc887ce4f3c8197e1154a6fdae9ee74a0a8754ea25a"
+    },
+    {
+      "name": "RELEASE_NOTES_0_12_0_ALPHA5.md",
+      "size": 1343,
+      "digest": "sha256:9b32c3fd15457f9ad810bee053390ffd13ce94b938ff5990e749ac1ffcaf9ecf"
+    },
+    {
+      "name": "sedrava-platform-0.12.0-alpha.5-sql-0.1.0-alpha.2-linux-x86_64.tar.gz",
+      "size": 6190026,
+      "digest": "sha256:3f58725d3676d3ea9aa4c68fcdf6e5507d2107a2cd5e1d675baf84fd4ccc8090"
+    },
+    {
+      "name": "sedrava-project.json",
+      "size": 53,
+      "digest": "sha256:ebfdb17d6193a2d4dc8ccf837d57ef9ef3f339e8e79b5f0bdfb4e97e458ed3d8"
+    },
+    {
+      "name": "SHA256SUMS",
+      "size": 660,
+      "digest": "sha256:1b218e11d6c51e5a6df172cee06d13587f3a1d0401bdfe541b13d4b1607e824d"
+    }
+  ],
+  "published_at": "2026-11-29T04:47:16Z",
+  "url": "https://github.com/VasiliiBabkin/sedrava/releases/tag/v0.12.0-alpha.5",
+  "forgejo": "https://git.virtreal.ru/kontinentus/sedrava-ci/actions/runs/8",
+  "forgejo_status": "success"
+}
