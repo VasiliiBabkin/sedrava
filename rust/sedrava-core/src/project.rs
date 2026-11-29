@@ -381,6 +381,7 @@ struct Options {
     auth: Option<PathBuf>,
     trusted: bool,
     apply: bool,
+    check: bool,
     write: bool,
     port: Option<u16>,
     requests: Option<u32>,
@@ -400,6 +401,7 @@ fn options(args: &[String], serve: bool) -> Result<Options> {
             "--data" => o.data = Some(PathBuf::from(value()?)),
             "--trusted" => o.trusted = true,
             "--apply" if !serve => o.apply = true,
+            "--check" if !serve => o.check = true,
             "--auth-file" if serve => o.auth = Some(PathBuf::from(value()?)),
             "--allow-write" if serve => o.write = true,
             "--port" if serve => o.port = Some(value()?.parse().map_err(err)?),
@@ -408,6 +410,9 @@ fn options(args: &[String], serve: bool) -> Result<Options> {
             "--session-ttl" if serve => o.ttl = Some(value()?.parse().map_err(err)?),
             _ => return fail("E_PROJECT: unsupported option"),
         }
+    }
+    if o.apply && o.check {
+        return fail("E_PROJECT: --check and --apply are mutually exclusive");
     }
     if !o.trusted || o.data.is_none() {
         return fail("E_PROJECT: --trusted and --data required");
@@ -460,6 +465,30 @@ pub fn run(args: &[String]) -> Result<()> {
         [_, rest @ ..] if command == "migrate" => {
             let o = options(rest, false)?;
             let path = private_data(o.data.as_deref().unwrap())?;
+            if o.check {
+                let result = if absent(&path)? {
+                    // Rehearse a new application without creating app.log.
+                    let tmp = tempfile::Builder::new()
+                        .prefix("sedrava-migration-")
+                        .permissions(fs::Permissions::from_mode(0o700))
+                        .tempdir()
+                        .map_err(err)?;
+                    let mut db = NativeLog::create(&tmp.path().join("app.log")).map_err(err)?;
+                    bind_identity(&mut db, &project.manifest.name, true)?;
+                    let before = migration::status(&db, &project.plan).map_err(err)?;
+                    let projected = migration::apply(&mut db, &project.plan).map_err(err)?;
+                    db.verify().map_err(err)?;
+                    drop(db);
+                    tmp.close().map_err(err)?;
+                    migration::Preflight { before, projected }
+                } else {
+                    let mut db = NativeLog::open(&path).map_err(err)?;
+                    verify_identity(&db, &project.manifest.name)?;
+                    migration::preflight(&mut db, &project.plan).map_err(err)?
+                };
+                println!("{}", serde_json::to_string(&result).map_err(err)?);
+                return Ok(());
+            }
             let mut db = if o.apply && absent(&path)? {
                 NativeLog::create(&path)
             } else {

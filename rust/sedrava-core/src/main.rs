@@ -16,7 +16,7 @@ fn usage() {
          Usage:\n\
            sedrava new NAME
            sedrava build | test
-           sedrava migrate --data ABSOLUTE_DIR --trusted [--apply]
+           sedrava migrate --data ABSOLUTE_DIR --trusted [--check | --apply]
            sedrava serve --data ABSOLUTE_DIR --auth-file ABSOLUTE_FILE --trusted [--allow-write] [--port N]
            sedrava package --output NEW_DIR
            sedrava project verify-package DIR

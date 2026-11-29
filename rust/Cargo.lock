@@ -394,7 +394,7 @@ dependencies = [
 [[package]]
 name = "sedravasql"
 version = "0.1.0-alpha.2"
-source = "git+https://github.com/VasiliiBabkin/sedravasql.git?rev=b36a628c95598a3e8e04b40ebf9c86cdc20e0604#b36a628c95598a3e8e04b40ebf9c86cdc20e0604"
+source = "git+https://github.com/VasiliiBabkin/sedravasql.git?rev=059d1c374c3c45e8c9e77bee66a2fd0dca86074f#059d1c374c3c45e8c9e77bee66a2fd0dca86074f"
 dependencies = [
  "rusqlite",
  "sedravasql-native-engine",
@@ -406,12 +406,13 @@ dependencies = [
 [[package]]
 name = "sedravasql-native-engine"
 version = "0.0.2"
-source = "git+https://github.com/VasiliiBabkin/sedravasql.git?rev=b36a628c95598a3e8e04b40ebf9c86cdc20e0604#b36a628c95598a3e8e04b40ebf9c86cdc20e0604"
+source = "git+https://github.com/VasiliiBabkin/sedravasql.git?rev=059d1c374c3c45e8c9e77bee66a2fd0dca86074f#059d1c374c3c45e8c9e77bee66a2fd0dca86074f"
 dependencies = [
  "flate2",
  "serde",
  "serde_json",
  "sha2",
+ "tempfile",
 ]
 
 [[package]]

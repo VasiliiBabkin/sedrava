@@ -16,7 +16,7 @@ regex = "1"
 roxmltree = "0.21"
 sha2 = "0.10"
 getrandom = "0.4"
-sedravasql = { git = "https://github.com/VasiliiBabkin/sedravasql.git", rev = "b36a628c95598a3e8e04b40ebf9c86cdc20e0604" }
+sedravasql = { git = "https://github.com/VasiliiBabkin/sedravasql.git", rev = "059d1c374c3c45e8c9e77bee66a2fd0dca86074f" }
 toml = "0.8"
 url = "=2.5.2"
 
