@@ -441,6 +441,11 @@ function createService(name, config) {
             if (sequence !== service.sequence) return;
             if(config.refresh?.length && (data.kind!=='write' ||
                 data.affected<1 || data.sequence<1)) throw Error('Invalid mutation receipt');
+            if(config.workflowReceipt && data.affected!==2) throw Error('Invalid workflow receipt');
+            // Never adopt a different writer's revision or change an unresolved retry.
+            // The confirmed event is our next compare-and-set token, not a claim
+            // that no other writer has since advanced the record.
+            const original=service.pending;
             if(config.idempotency) service.pending=null;
             if(config.refresh?.length) invalidateDependents(config,true);
             service.data = data;
@@ -448,6 +453,19 @@ function createService(name, config) {
             service.status = 'success';
             service.error = cacheRejected ? 'Saved API data rejected; original retained' : '';
             saveCache(data);
+            if(config.workflowReceipt && original && !sessionBusy && session?.principal===original.owner &&
+                !invalidInput() && !Object.values(services).some(s=>s.pending) &&
+                original.signature===JSON.stringify([target.pathname,JSON.stringify(serviceBodies[name](resolved(state)))])) {
+                const binding=config.workflowReceipt, sent=JSON.parse(body);
+                const next={...state,[binding.expected]:sent.event,[binding.event]:'',[binding.note]:''};
+                if(typeof sent.event==='string' && sent.event!=='' && accept(next)){
+                    // render normally preserves focused input; these three fields
+                    // are explicitly updated only when the whole draft still matches.
+                    for(const input of inputs) if([binding.expected,binding.event,binding.note].includes(input.dataset.input))
+                        input.value=String(state[input.dataset.input]);
+                    render();
+                }
+            }
         } catch (error) {
             if (sequence !== service.sequence) return;
             service.status = 'error';

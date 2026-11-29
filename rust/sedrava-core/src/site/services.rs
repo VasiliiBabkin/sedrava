@@ -38,10 +38,21 @@ pub(super) struct Service {
     page_cursor: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     selection_read: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    workflow_receipt: Option<WorkflowReceipt>,
     #[serde(skip)]
     body: Option<Expr>,
     #[serde(skip)]
     body_fields: BTreeMap<String, Expr>,
+}
+
+/// A trusted workflow receipt advances only the original, unchanged draft.
+#[derive(Serialize)]
+struct WorkflowReceipt {
+    subject: String,
+    expected: String,
+    event: String,
+    note: String,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -145,6 +156,7 @@ pub(super) fn parse(blocks: &[&[Line]], program: &Program) -> Result<Services> {
                             | "generated-key"
                             | "page-cursor"
                             | "selection-read"
+                            | "workflow-receipt"
                     ) =>
                 {
                     if properties.insert(key, value).is_some() {
@@ -340,6 +352,50 @@ pub(super) fn parse(blocks: &[&[Line]], program: &Program) -> Result<Services> {
         if page_cursor.is_some() && page_cursor == selection_read {
             return Err(header.error("Page cursor and selection must use different states"));
         }
+        let workflow_receipt = if let Some(raw) = properties.get("workflow-receipt") {
+            // The generated workflow transaction has exactly two effects:
+            // conditional revision update and append of the event.
+            if *raw != "true"
+                || method != "POST"
+                || !session
+                || !idempotency
+                || generated_key.as_deref() != Some("event")
+                || refresh.is_empty()
+                || !program.persistent.is_empty()
+            {
+                return Err(header.error(
+                    "Workflow receipt requires a volatile authenticated generated-event mutation",
+                ));
+            }
+            let direct = |field: &str| -> Result<String> {
+                match body_fields.get(field) {
+                    Some(Expr::Ident(id)) if matches!(program.states.get(id),Some(crate::model::Value::Text(_))) => Ok(id.clone()),
+                    _=>Err(header.error("Workflow receipt requires direct mutable text subject/expected/event/note bindings")),
+                }
+            };
+            let binding = WorkflowReceipt {
+                subject: direct("subject")?,
+                expected: direct("expected")?,
+                event: direct("event")?,
+                note: direct("note")?,
+            };
+            if [
+                &binding.subject,
+                &binding.expected,
+                &binding.event,
+                &binding.note,
+            ]
+            .into_iter()
+            .collect::<std::collections::BTreeSet<_>>()
+            .len()
+                != 4
+            {
+                return Err(header.error("Workflow receipt bindings must be distinct"));
+            }
+            Some(binding)
+        } else {
+            None
+        };
         services.insert(
             service_name.to_owned(),
             Service {
@@ -356,6 +412,7 @@ pub(super) fn parse(blocks: &[&[Line]], program: &Program) -> Result<Services> {
                 generated_key,
                 page_cursor,
                 selection_read,
+                workflow_receipt,
                 initial_read: match properties.get("initial-read") {
                     None | Some(&"false") => false,
                     Some(&"true") if matches!(method, "GET" | "POST") => true,
@@ -566,6 +623,23 @@ mod tests {
             build(&selected.replace("body-field subject value", "body-field subject \"x\""))
                 .is_err()
         );
+        let receipt=prefix.replace("state value = \"x\"","state value = \"x\"\nstate subject = \"s\"\nstate revision = \"r\"\nstate note = \"n\"")
+            .replace("body-field id value","generated-key event\n    workflow-receipt true\n    body-field event value\n    body-field subject subject\n    body-field expected revision\n    body-field note note");
+        assert!(build(&receipt).is_ok());
+        for bad in [
+            receipt.replace("workflow-receipt true", "workflow-receipt false"),
+            receipt.replace(
+                "body-field expected revision",
+                "body-field expected subject",
+            ),
+            receipt.replace("body-field expected revision", "body-field expected \"r\""),
+            receipt.replace("body-field note note", "body-field note 1"),
+            receipt.replace("generated-key event", "generated-key note"),
+            receipt.replace("    refresh rows\n", ""),
+            receipt.replace("state note = \"n\"", "state note = \"n\"\npersist note"),
+        ] {
+            assert!(build(&bad).is_err(), "{bad}");
+        }
         for s in [
             prefix.replace("refresh rows", "refresh missing"),
             prefix.replace("refresh rows", "refresh rows rows"),

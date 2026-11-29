@@ -55,11 +55,13 @@ async function main(){
  assert.equal(remote("wf_history").querySelector("[data-remote-results]").textContent,"");
  release();await sleep(50);assert.equal(remote("list_ticket").querySelector("[data-remote-pick]"),null);
  assert.equal(total("/workflow-history"),historyBefore);
+ assert.equal(val("wf_expected"),"z-ui-ticket");assert.equal(val("wf_event"),"z-ui-close");assert.equal(val("wf_note"),"Готово");
  await load("wf_close");assert.equal(keys.length,2);assert.equal(keys[0],keys[1]);
  await wait(()=>remote("list_ticket").dataset.status==="success" && remote("list_ticket").textContent.includes("z-ui-close"));
  await wait(()=>remote("wf_history").dataset.status==="success" && remote("wf_history").textContent.includes("close"));
  assert.equal(total("/workflow-history"),historyBefore+1);
- assert.equal(val("wf_expected"),"z-ui-ticket"); // drafts are not silently rewritten
+ assert.equal(val("wf_expected"),"z-ui-close"); // only confirmed own event advances revision
+ assert.equal(val("wf_event"),"");assert.equal(val("wf_note"),"");
  pick("list_ticket");assert.equal(val("wf_expected"),"z-ui-close");
  input("wf_event","z-ui-reopen");input("wf_note","Повтор");
  q('[data-request="wf_reopen"]').click();go("client");
