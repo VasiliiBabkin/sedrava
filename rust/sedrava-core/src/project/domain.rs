@@ -1,4 +1,5 @@
 //! A33: bounded declarative directory applications lowered to existing project DSLs.
+mod deletion;
 mod editing;
 mod events;
 mod views;
@@ -27,6 +28,7 @@ struct Entity {
     label: String,
     fields: Vec<Field>,
     editable: bool,
+    deletable: bool,
 }
 
 fn error(line: usize, message: &str) -> Error {
@@ -90,6 +92,7 @@ fn parse(src: &str) -> Result<(String, Vec<Entity>)> {
                 label: label(raw, n)?,
                 fields: vec![],
                 editable: false,
+                deletable: false,
             });
         } else if line == "    editable" {
             let e = entities
@@ -99,6 +102,14 @@ fn parse(src: &str) -> Result<(String, Vec<Entity>)> {
                 return Err(error(n, "editable must occur once before fields"));
             }
             e.editable = true;
+        } else if line == "    deletable" {
+            let e = entities
+                .last_mut()
+                .ok_or_else(|| error(n, "deletable outside entity"))?;
+            if e.deletable || !e.fields.is_empty() {
+                return Err(error(n, "deletable must occur once before fields"));
+            }
+            e.deletable = true;
         } else {
             let rest = line
                 .strip_prefix("    ")
@@ -157,6 +168,9 @@ fn parse(src: &str) -> Result<(String, Vec<Entity>)> {
     }
     if entities.is_empty() || entities.iter().any(|e| e.fields.is_empty()) {
         return Err(error(1, "entities must have 1..6 fields"));
+    }
+    if entities.iter().any(|e| e.deletable && !e.editable) {
+        return Err(error(1, "deletable requires editable revision contract"));
     }
     Ok((title, entities))
 }
@@ -247,6 +261,9 @@ pub(super) fn lower(src: &str) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>)> {
         if e.editable {
             editing::states(e, &mut app);
         }
+        if e.deletable {
+            deletion::states(e, &mut app);
+        }
     }
     if let Some(w) = &workflow {
         w.states(&mut app);
@@ -256,9 +273,15 @@ pub(super) fn lower(src: &str) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>)> {
     }
     for e in &entities {
         writeln!(app, "derive show_{} = section == \"{}\"", e.name, e.name).unwrap();
+        if e.deletable {
+            deletion::derive(e, &mut app);
+        }
     }
     for e in &entities {
         writeln!(app, "action go_{}:\n    section = \"{}\"", e.name, e.name).unwrap();
+        if e.deletable {
+            deletion::actions(e, &mut app);
+        }
     }
     for v in &views {
         v.action(&mut app);
@@ -287,6 +310,9 @@ pub(super) fn lower(src: &str) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>)> {
         let mut contract = json!({"format":"domain-contract-v1","entity":n,"fields":e.fields.iter().map(|f|json!([f.name,f.ty])).collect::<Vec<_>>(),"workflow":wf.map(|w|w.contract())});
         if e.editable {
             contract["editing"] = json!("monotonic-i32-v1");
+        }
+        if e.deletable {
+            contract["deletion"] = json!("restrict-no-reuse-v1");
         }
         let hash = format!(
             "{:x}",
@@ -364,6 +390,9 @@ pub(super) fn lower(src: &str) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>)> {
         if e.editable {
             editing::services(e, &mut app, &mut api, &refresh);
         }
+        if e.deletable {
+            deletion::services(e, &mut app, &mut api, &refresh);
+        }
     }
     if let Some(w) = &workflow {
         w.schema(&mut steps);
@@ -402,6 +431,9 @@ pub(super) fn lower(src: &str) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>)> {
         if e.editable {
             editing::pick(e, &mut app);
         }
+        if e.deletable {
+            deletion::pick(e, &mut app);
+        }
         for child in &entities {
             for f in &child.fields {
                 if matches!(&f.ty,Ty::Ref(parent) if parent==n) {
@@ -436,6 +468,9 @@ pub(super) fn lower(src: &str) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>)> {
         }
         if e.editable {
             editing::panel(e, &mut app);
+        }
+        if e.deletable {
+            deletion::panel(e, &mut app);
         }
         for v in views.iter().filter(|v| v.target() == n) {
             v.panel(&mut app, e, workflow.as_ref());
@@ -538,6 +573,32 @@ mod tests {
         assert!(crate::site::webapp::generate(app, None).is_ok());
         assert!(lower(&(source.clone()+"workflow site:\n    initial open\n    transition close \"Close\" from open to closed\n")).is_err());
         assert!(lower(&source.replace("    editable", "    editable\n    editable")).is_err());
+    }
+
+    #[test]
+    fn deletion_contract() {
+        let editable = GOOD.replace(
+            "entity site \"Sites\":",
+            "entity site \"Sites\":\n    editable",
+        );
+        let source = editable.replace("    editable", "    editable\n    deletable");
+        let a = lower(&source).unwrap();
+        assert_eq!(a, lower(&source).unwrap());
+        let old = lower(&editable).unwrap();
+        assert_ne!(a.2, old.2);
+        assert_eq!(lower(GOOD).unwrap(), lower(GOOD).unwrap());
+        let api = std::str::from_utf8(&a.1).unwrap();
+        let app = std::str::from_utf8(&a.0).unwrap();
+        assert!(api.contains("DELETE FROM d_site WHERE id=? AND e_revision=?"));
+        assert!(api.contains("transaction "));
+        assert!(crate::server::sql_api::parse(api).is_ok());
+        assert!(crate::site::webapp::generate(app, None).is_ok());
+        for bad in [
+            source.replace("    editable\n",""),
+            source.replace("    deletable","    deletable\n    deletable"),
+            source.clone()+"workflow site:\n    initial open\n    transition close \"Close\" from open to closed\n",
+            editable.replace("label \"Floors\"","label \"Floors\"\n    deletable"),
+        ] {assert!(lower(&bad).is_err(),"{bad}");}
     }
 
     #[test]

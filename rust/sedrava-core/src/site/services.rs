@@ -40,6 +40,8 @@ pub(super) struct Service {
     selection_read: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     workflow_receipt: Option<WorkflowReceipt>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    delete_confirm: Option<String>,
     #[serde(skip)]
     body: Option<Expr>,
     #[serde(skip)]
@@ -157,6 +159,7 @@ pub(super) fn parse(blocks: &[&[Line]], program: &Program) -> Result<Services> {
                             | "page-cursor"
                             | "selection-read"
                             | "workflow-receipt"
+                            | "delete-confirm"
                     ) =>
                 {
                     if properties.insert(key, value).is_some() {
@@ -396,6 +399,29 @@ pub(super) fn parse(blocks: &[&[Line]], program: &Program) -> Result<Services> {
         } else {
             None
         };
+        let delete_confirm = if let Some(raw) = properties.get("delete-confirm") {
+            if method != "POST"
+                || !session
+                || !idempotency
+                || refresh.is_empty()
+                || generated_key.is_some()
+                || workflow_receipt.is_some()
+                || !program.persistent.is_empty()
+                || body_fields.len() != 2
+                || path.contains(':')
+                || !matches!(
+                    program.states.get(*raw),
+                    Some(crate::model::Value::Bool(false))
+                )
+                || !matches!(body_fields.get("id"),Some(Expr::Ident(id)) if matches!(program.states.get(id),Some(crate::model::Value::Text(_))))
+                || !matches!(body_fields.get("expected"),Some(Expr::Ident(id)) if matches!(program.states.get(id),Some(crate::model::Value::Int(_))))
+            {
+                return Err(header.error("delete-confirm requires volatile false boolean and typed id/expected bindings on authenticated mutation"));
+            }
+            Some((*raw).to_owned())
+        } else {
+            None
+        };
         services.insert(
             service_name.to_owned(),
             Service {
@@ -413,6 +439,7 @@ pub(super) fn parse(blocks: &[&[Line]], program: &Program) -> Result<Services> {
                 page_cursor,
                 selection_read,
                 workflow_receipt,
+                delete_confirm,
                 initial_read: match properties.get("initial-read") {
                     None | Some(&"false") => false,
                     Some(&"true") if matches!(method, "GET" | "POST") => true,
@@ -637,6 +664,28 @@ mod tests {
             receipt.replace("generated-key event", "generated-key note"),
             receipt.replace("    refresh rows\n", ""),
             receipt.replace("state note = \"n\"", "state note = \"n\"\npersist note"),
+        ] {
+            assert!(build(&bad).is_err(), "{bad}");
+        }
+        let deletion = prefix
+            .replace(
+                "state value = \"x\"",
+                "state value = \"x\"\nstate revision = 0\nstate confirm = false",
+            )
+            .replace(
+                "body-field id value",
+                "delete-confirm confirm\n    body-field id value\n    body-field expected revision",
+            );
+        assert!(build(&deletion).is_ok());
+        for bad in [
+            deletion.replace("state confirm = false", "state confirm = true"),
+            deletion.replace("delete-confirm confirm", "delete-confirm value"),
+            deletion.replace("body-field expected revision", "body-field expected 0"),
+            deletion.replace("    refresh rows\n", ""),
+            deletion.replace(
+                "delete-confirm confirm",
+                "delete-confirm confirm\n    generated-key id",
+            ),
         ] {
             assert!(build(&bad).is_err(), "{bad}");
         }

@@ -1,0 +1,2 @@
+PASS A42 Chromium: explicit select/confirm, reset on selection, FK refusal, lost response exact replay, refreshed list/filter/report, parent delete, reader refusal; delete requests 6
+PASS A42 39 direct HTTP; FK restrict, roles, stale revision, edit/delete race, durable replay/tombstone, refreshed reports, restart, semantic drift refusal

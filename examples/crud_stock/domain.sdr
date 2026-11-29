@@ -1,0 +1,18 @@
+application "Учебный склад"
+access session read write
+
+entity category "Категории":
+    editable
+    deletable
+    name: text 1 80 label "Название"
+
+entity product "Товары":
+    editable
+    deletable
+    category: ref category label "Категория"
+    name: text 1 80 label "Название"
+    quantity: int 0 10000 label "Количество"
+    active: bool label "Активен"
+
+view products "Товары категории" from product filter category
+report activity "Активность товаров" from product group active count

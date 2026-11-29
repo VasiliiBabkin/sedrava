@@ -233,6 +233,14 @@ function renderRemote(values = resolved(state)) {
                             for(const [_,c] of selected) {
                                 if(c.pageCursor && candidate[c.selectionRead]!==state[c.selectionRead]) candidate[c.pageCursor]='';
                             }
+                            // Do not lose the only usable retry identity after an
+                            // ambiguous deletion (the deleted row may no longer exist).
+                            for(const [n,c] of Object.entries(serviceConfigs)) {
+                                if(c.deleteConfirm && services[n].pending &&
+                                    services[n].pending.signature!==serviceSignature(n,resolved(candidate))) {
+                                    throw Error('Сначала подтвердите результат незавершённого удаления');
+                                }
+                            }
                             if (!commit(candidate)) throw Error('Selection rejected');
                             for(const [n,c] of selected) {
                                 if(state[c.selectionRead] && !services[n].controller &&
@@ -373,6 +381,7 @@ function createService(name, config) {
 
     async function load() {
         if (invalidInput()) return;
+        if(config.deleteConfirm && state[config.deleteConfirm]!==true) return;
         if((config.initialRead || config.selectionRead || config.pageCursor) && service.controller) return;
         if ((config.tracked || config.refresh?.length) && reactiveWriteBusy()) return;
         if(config.session && (!session || sessionBusy)){
@@ -442,6 +451,7 @@ function createService(name, config) {
             if(config.refresh?.length && (data.kind!=='write' ||
                 data.affected<1 || data.sequence<1)) throw Error('Invalid mutation receipt');
             if(config.workflowReceipt && data.affected!==2) throw Error('Invalid workflow receipt');
+            if(config.deleteConfirm && data.affected!==1) throw Error('Invalid deletion receipt');
             // Never adopt a different writer's revision or change an unresolved retry.
             // The confirmed event is our next compare-and-set token, not a claim
             // that no other writer has since advanced the record.
@@ -453,6 +463,10 @@ function createService(name, config) {
             service.status = 'success';
             service.error = cacheRejected ? 'Saved API data rejected; original retained' : '';
             saveCache(data);
+            if(config.deleteConfirm && original && !sessionBusy && session?.principal===original.owner &&
+                original.signature===serviceSignature(name,resolved(state))) {
+                if(accept({...state,[config.deleteConfirm]:false})) render();
+            }
             if(config.workflowReceipt && original && !sessionBusy && session?.principal===original.owner &&
                 !invalidInput() && !Object.values(services).some(s=>s.pending) &&
                 original.signature===JSON.stringify([target.pathname,JSON.stringify(serviceBodies[name](resolved(state)))])) {
