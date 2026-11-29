@@ -10,6 +10,8 @@ use serde::Serialize;
 use std::{collections::BTreeMap, sync::LazyLock};
 
 pub(super) type Services = BTreeMap<String, Service>;
+// Match the bounded SQL API route budget. Render and request budgets remain independent.
+const MAX_SERVICES: usize = 24;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -97,7 +99,7 @@ pub(super) fn parse(blocks: &[&[Line]], program: &Program) -> Result<Services> {
             .and_then(|s| s.strip_suffix(':'))
             .filter(|s| name(s))
             .ok_or_else(|| header.error("Invalid service declaration"))?;
-        if services.len() >= 16 || services.contains_key(service_name) {
+        if services.len() >= MAX_SERVICES || services.contains_key(service_name) {
             return Err(header.error("Duplicate service or service limit exceeded"));
         }
         let mut properties = BTreeMap::new();
@@ -601,6 +603,20 @@ mod tests {
             let source = format!("service rows:\n    origin self\n    path \"/rows\"\n{parameters}    response one:\n        id int32\n");
             assert!(service(&source).is_err(), "{parameters}");
         }
+    }
+
+    #[test]
+    fn service_count_budget() {
+        let source = |count: usize| {
+            let mut s = "webapp \"Budget\"\nstate value = \"\"\n".to_owned();
+            for i in 0..count {
+                s.push_str(&format!("service s{i}:\n    origin self\n    path \"/read{i}\"\n    response one:\n        value text\n"));
+            }
+            s.push_str("view main:\n    heading \"Budget\"\n");
+            s
+        };
+        assert!(super::super::webapp::generate(&source(24), None).is_ok());
+        assert!(super::super::webapp::generate(&source(25), None).is_err());
     }
 
     #[test]

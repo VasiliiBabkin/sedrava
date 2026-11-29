@@ -376,7 +376,7 @@ dependencies = [
 
 [[package]]
 name = "sedrava-core"
-version = "0.12.0-alpha.4"
+version = "0.12.0-alpha.5"
 dependencies = [
  "getrandom",
  "regex",

@@ -1,9 +1,9 @@
-"""Exercise the book workflow using the exact published alpha.4 runtime."""
+"""Exercise the book workflow using the exact published alpha.5 runtime."""
 import hashlib,json,os,secrets,selectors,shutil,subprocess,tempfile,urllib.error,urllib.request
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 BIN=Path(os.environ["SEDRAVA_NATIVE_BIN"]).resolve()
-assert subprocess.check_output([str(BIN),"--version"],text=True).strip()=="sedrava 0.12.0-alpha.4 (Rust alpha)"
+assert subprocess.check_output([str(BIN),"--version"],text=True).strip()=="sedrava 0.12.0-alpha.5 (Rust alpha)"
 with tempfile.TemporaryDirectory(prefix="book-workflow-") as t:
     root=Path(t);src=root/"tasks";shutil.copytree(ROOT/"book/examples/tasks",src)
     data=root/"data";data.mkdir(mode=0o700);auth=root/"auth.json"
@@ -69,4 +69,4 @@ with tempfile.TemporaryDirectory(prefix="book-workflow-") as t:
         assert len(history(r))==3
         assert (data/"app.log").read_bytes()==saved
     finally:stop(p)
-print("PASS book alpha.4 workflow:",calls,"HTTP requests, atomic transitions, replay, stale revision, duplicate rollback, read-only role, restart")
+print("PASS book alpha.5 workflow:",calls,"HTTP requests, atomic transitions, replay, stale revision, duplicate rollback, read-only role, restart")
