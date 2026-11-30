@@ -401,6 +401,8 @@ fn portable_type(raw: &str, types: &BTreeMap<String, Kind>) -> Result<Kind> {
         "int" => return Ok(Kind::Int),
         "bool" => return Ok(Kind::Bool),
         "text" => return Ok(Kind::Text),
+        "document" => return Ok(Kind::Document),
+        "blocks" => return Ok(Kind::Blocks),
         _ => {}
     }
     if let Some(kind @ Kind::Record { .. }) = types.get(raw) {
@@ -589,6 +591,9 @@ fn widget_ast(line: &Line, types: &BTreeMap<String, Kind>) -> Result<Widget> {
 /// Parse supported app semantics including typed records/lists, functions,
 /// rules, actions, tests and navigation. Site/WebApp DSL is NOT supported.
 pub fn parse(source: &str) -> Result<Program> {
+    crate::document::budgeted(|| parse_inner(source))
+}
+fn parse_inner(source: &str) -> Result<Program> {
     let mut lines = source_lines(source)?;
     let mut name: Option<String> = None;
     let mut states = State::new();

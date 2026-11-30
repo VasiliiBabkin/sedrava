@@ -9,6 +9,9 @@ use crate::model::{
 
 /// Resolve every derived value from the accepted state in declaration order.
 pub fn resolve(program: &Program, state: &State) -> Result<State> {
+    crate::document::budgeted(|| resolve_inner(program, state))
+}
+fn resolve_inner(program: &Program, state: &State) -> Result<State> {
     if state.len() != program.states.len() || state.keys().ne(program.states.keys()) {
         return fail("Invalid action input state: state keys differ");
     }
@@ -29,13 +32,29 @@ pub fn resolve(program: &Program, state: &State) -> Result<State> {
         validate(&value, expected).map_err(|e| Error(format!("Derived {name}: {e}")))?;
         values.insert(name.to_owned(), value);
     }
+    let document_bytes: usize = values
+        .values()
+        .map(|v| match v {
+            Value::Document(d) => d.bytes(),
+            Value::Blocks(b) => b.bytes(),
+            _ => 0,
+        })
+        .sum();
+    if document_bytes > crate::document::MAX_BYTES {
+        return fail("E_DOCUMENT: aggregate state budget exceeded");
+    }
     // Preserve resource budgeting for records and bounded collections.
     if state
         .values()
         .any(|v| matches!(v, Value::List { .. } | Value::Record { .. }))
     {
-        let encoded = serde_json::to_string(&state)
-            .map_err(|e| Error(format!("Cannot serialize state: {e}")))?;
+        let encoded = serde_json::to_string(
+            &state
+                .iter()
+                .filter(|(_, v)| !matches!(v, Value::Document(_) | Value::Blocks(_)))
+                .collect::<std::collections::BTreeMap<_, _>>(),
+        )
+        .map_err(|e| Error(format!("Cannot serialize state: {e}")))?;
         if encoded.encode_utf16().count() > MAX_SNAPSHOT_UTF16 {
             return fail("State exceeds snapshot resource limit");
         }
@@ -44,6 +63,9 @@ pub fn resolve(program: &Program, state: &State) -> Result<State> {
 }
 
 pub fn rules_hold(program: &Program, values: &State) -> Result<bool> {
+    crate::document::budgeted(|| rules_hold_inner(program, values))
+}
+fn rules_hold_inner(program: &Program, values: &State) -> Result<bool> {
     for condition in &program.rules {
         if expr::evaluate_full(condition, values, &program.types, &program.functions)?
             != Value::Bool(true)
@@ -205,6 +227,9 @@ fn execute_block(
 /// Returns (new_state, accepted). A rejected invariant returns old state.
 /// A requirement/overflow/unknown action is a separate error.
 pub fn transition(program: &Program, state: &State, action: &str) -> Result<(State, bool)> {
+    crate::document::budgeted(|| transition_inner(program, state, action))
+}
+fn transition_inner(program: &Program, state: &State, action: &str) -> Result<(State, bool)> {
     if !valid_state(program, state) {
         return fail("Invalid action input state");
     }

@@ -18,6 +18,8 @@ pub enum Kind {
     Int,
     Bool,
     Text,
+    Document,
+    Blocks,
     Record {
         name: String,
         fields: Vec<(String, Kind)>,
@@ -55,6 +57,8 @@ pub enum Value {
     Int(i32),
     Bool(bool),
     Text(String),
+    Document(crate::document::Document),
+    Blocks(crate::document_blocks::StructuredDocument),
     Record {
         kind: Kind,
         fields: BTreeMap<String, Value>,
@@ -82,6 +86,8 @@ impl Value {
             Self::Int(_) => Kind::Int,
             Self::Bool(_) => Kind::Bool,
             Self::Text(_) => Kind::Text,
+            Self::Document(_) => Kind::Document,
+            Self::Blocks(_) => Kind::Blocks,
             Self::Record { kind, .. }
             | Self::List { kind, .. }
             | Self::Error { kind, .. }
@@ -94,6 +100,8 @@ impl Value {
             Self::Int(v) => serde_json::json!(v),
             Self::Bool(v) => serde_json::json!(v),
             Self::Text(v) => serde_json::json!(v),
+            Self::Document(v) => serde_json::json!(v.as_str()),
+            Self::Blocks(v) => v.plain(),
             Self::Record { fields, .. } => serde_json::Value::Object(
                 fields
                     .iter()
@@ -152,6 +160,7 @@ pub fn validate(value: &Value, expected: &Kind) -> Result<()> {
     }
     match (value, expected) {
         (Value::Text(v), Kind::Text) => ensure_text(v),
+        (Value::Document(_), Kind::Document) | (Value::Blocks(_), Kind::Blocks) => Ok(()),
         (Value::Record { fields, .. }, Kind::Record { fields: schema, .. }) => {
             if fields.len() != schema.len() {
                 return fail("Invalid record field count");

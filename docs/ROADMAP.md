@@ -20,3 +20,7 @@ Current published line: Rust 0.12.0-alpha.5, the primary implementation. Alpha i
 [Current documentation](README.ru.md) · [Self-hosting](SELF_HOSTING_ROADMAP.ru.md) · [Benchmark baseline](BENCHMARK_2026_11_24.ru.md).
 
 [Checkpoint B31](DEVELOPMENT_STATUS.en.md) · [Контрольная точка](DEVELOPMENT_STATUS.ru.md).
+
+## Экспериментальное направление L-DOC
+
+[Native candidate: большие тексты, Unicode, блоки, snapshot и исследование](L_DOC_NATIVE_PREVIEW.ru.md) · [Контракт и ТЗ для SedravaOS](SEDRAVAOS_L_DOC_STORAGE_TASK.ru.md). Это не возможности опубликованной alpha.5. Следующие gates: полноценный Unicode rope benchmark, реальный OS adapter, декларативный editor UI и release qualification.

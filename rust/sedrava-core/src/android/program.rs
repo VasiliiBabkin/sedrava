@@ -10,6 +10,7 @@ fn kotlin_type(kind: &Kind) -> Result<&'static str> {
         Kind::Int => Ok("Int"),
         Kind::Bool => Ok("Boolean"),
         Kind::Text => Ok("String"),
+        Kind::Document | Kind::Blocks => fail("E_DOCUMENT: native target only"),
         Kind::Record { .. } => Ok("SdrRecord"),
         Kind::List { .. } => Ok("SdrList"),
         Kind::Function { .. } => fail("Android cannot use a function as a value"),
@@ -23,6 +24,7 @@ fn spec(kind: &Kind) -> Result<String> {
         Kind::Int => "SdrType.Integer".into(),
         Kind::Bool => "SdrType.BooleanValue".into(),
         Kind::Text => "SdrType.Text".into(),
+        Kind::Document | Kind::Blocks => return fail("E_DOCUMENT: native target only"),
         Kind::Record { name, .. } => format!("SdrType.Record({})", quote(name)),
         Kind::List { record, capacity } => {
             let Kind::Record { name, .. } = record.as_ref() else {

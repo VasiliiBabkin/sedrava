@@ -23,6 +23,8 @@ pub fn fingerprint(program: &Program) -> Result<String> {
             Kind::Int => json!("int"),
             Kind::Bool => json!("bool"),
             Kind::Text => json!("str"),
+            Kind::Document => json!("document-utf8-v1"),
+            Kind::Blocks => json!("document-blocks-v1"),
             Kind::List { record, capacity } => {
                 let Kind::Record { name, fields } = record.as_ref() else {
                     return fail("Unsupported snapshot collection type");
@@ -51,7 +53,42 @@ pub fn fingerprint(program: &Program) -> Result<String> {
         .map_err(|e| Error(format!("Snapshot schema encoding failed: {e}")))
 }
 
-fn max_size(raw: &str) -> Result<()> {
+pub fn document_schema(program: &Program) -> bool {
+    program
+        .states
+        .values()
+        .any(|v| matches!(v, Value::Document(_) | Value::Blocks(_)))
+}
+fn max_size(program: &Program, raw: &str) -> Result<()> {
+    if document_schema(program) {
+        if raw.len() > crate::document::MAX_SNAPSHOT_BYTES {
+            return fail("E_DOCUMENT: snapshot byte limit");
+        }
+        // Bound tree amplification independently of UTF-8 bytes. Quotes and
+        // escapes inside string values are not structural tokens.
+        let mut quoted = false;
+        let mut escaped = false;
+        let mut tokens = 0usize;
+        for b in raw.bytes() {
+            if quoted {
+                if escaped {
+                    escaped = false;
+                } else if b == b'\\' {
+                    escaped = true;
+                } else if b == b'"' {
+                    quoted = false;
+                }
+            } else if b == b'"' {
+                quoted = true;
+            } else if matches!(b, b'{' | b'}' | b'[' | b']' | b':' | b',') {
+                tokens += 1;
+                if tokens > 200_000 {
+                    return fail("E_DOCUMENT: snapshot structure budget");
+                }
+            }
+        }
+        return Ok(());
+    }
     if raw.encode_utf16().count() > MAX_SNAPSHOT_UTF16 {
         return fail("Snapshot exceeds UTF-16 code-unit limit");
     }
@@ -71,10 +108,10 @@ pub fn serialize_state(program: &Program, state: &State) -> Result<String> {
             retained.insert(key.clone(), value.plain());
         }
     }
-    let outer = json!({"schema":1,"signature":fingerprint(program)?,"state":retained});
+    let outer = json!({"schema":if document_schema(program) {2} else {1},"signature":fingerprint(program)?,"state":retained});
     let raw =
         serde_json::to_string(&outer).map_err(|e| Error(format!("Snapshot JSON failed: {e}")))?;
-    max_size(&raw)?;
+    max_size(program, &raw)?;
     Ok(raw)
 }
 
@@ -169,6 +206,12 @@ fn decode(json: &Json, kind: &Kind) -> Result<Value> {
     match (json, kind) {
         (Json::Bool(b), Kind::Bool) => Ok(Value::Bool(*b)),
         (Json::Number(_), Kind::Int) => Ok(Value::Int(json_i32(json)?)),
+        (Json::Object(_), Kind::Blocks) => Ok(Value::Blocks(
+            crate::document_blocks::StructuredDocument::from_value(json)?,
+        )),
+        (Json::String(s), Kind::Document) => {
+            Ok(Value::Document(crate::document::Document::new(s)?))
+        }
         (Json::String(s), Kind::Text) => {
             crate::model::ensure_text(s)?;
             Ok(Value::Text(s.clone()))
@@ -254,7 +297,7 @@ fn decode(json: &Json, kind: &Kind) -> Result<Value> {
 }
 
 pub fn restore_snapshot(program: &Program, raw: &str) -> Result<State> {
-    max_size(raw)?;
+    max_size(program, raw)?;
     let mut parser = serde_json::Deserializer::from_str(raw);
     let document = StrictJson::deserialize(&mut parser)
         .map_err(|e| Error(format!("Invalid snapshot JSON: {e}")))?
@@ -266,7 +309,7 @@ pub fn restore_snapshot(program: &Program, raw: &str) -> Result<State> {
         .as_object()
         .ok_or_else(|| Error("Snapshot must be JSON object".into()))?;
     require_keys(obj, &["schema", "signature", "state"])?;
-    if json_i32(&obj["schema"])? != 1 {
+    if json_i32(&obj["schema"])? != if document_schema(program) { 2 } else { 1 } {
         return fail("Unsupported snapshot schema");
     }
     if obj["signature"].as_str() != Some(fingerprint(program)?.as_str()) {

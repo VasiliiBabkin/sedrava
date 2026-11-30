@@ -1,0 +1,4 @@
+wall_s=21.212
+max_rss_kib=751308
+user_s=6.293149
+system_s=11.010457

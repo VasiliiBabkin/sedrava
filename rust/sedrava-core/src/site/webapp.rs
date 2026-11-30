@@ -639,6 +639,7 @@ pub fn generate(source: &str, root: Option<&Path>) -> Result<StaticSite> {
     let (mut presentation, styles) = parse(&presentation, false)?;
     // The WebApp presentation supplies the views; parse the core domain without legacy screens.
     let mut program = parser::parse(&domain)?;
+    if crate::document::uses_document(&program) { return fail("E_DOCUMENT: native target only"); }
     if let Some(key) = &theme_state {
         let Some(crate::model::Value::Text(initial)) = program.states.get(key) else {
             return fail("Theme state requires a mutable text state");

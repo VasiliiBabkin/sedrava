@@ -1,0 +1,1 @@
+PASS A45: published alpha.5 -> candidate; 42 HTTP; 13 -> 16 migrations, 22 -> 24 routes; old rows/history/totals/receipt and byte prefix preserved; FK/role/pending/downgrade/contract-change refused; restart and native integrity

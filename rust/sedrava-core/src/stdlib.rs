@@ -4,6 +4,37 @@ use crate::model::{ensure_text, fail, Error, Kind, Result, Value};
 
 pub fn signature(name: &str) -> Option<(Vec<Kind>, Kind)> {
     let (args, result) = match name {
+        "document" => (vec![Kind::Text], Kind::Document),
+        "blocks" => (vec![], Kind::Blocks),
+        "block_count" => (vec![Kind::Blocks], Kind::Int),
+        "block_add" => (
+            vec![Kind::Blocks, Kind::Text, Kind::Text, Kind::Document],
+            Kind::Blocks,
+        ),
+        "block_text" => (vec![Kind::Blocks, Kind::Text], Kind::Document),
+        "block_replace" => (vec![Kind::Blocks, Kind::Text, Kind::Document], Kind::Blocks),
+        "block_link" => (vec![Kind::Blocks, Kind::Text, Kind::Text], Kind::Blocks),
+        "block_attribute" => (
+            vec![Kind::Blocks, Kind::Text, Kind::Text, Kind::Text],
+            Kind::Blocks,
+        ),
+        "block_metadata" => (vec![Kind::Blocks, Kind::Text, Kind::Text], Kind::Blocks),
+        "doc_bytes" | "doc_scalars" | "doc_length" => (vec![Kind::Document], Kind::Int),
+        "doc_slice" | "doc_delete" => (vec![Kind::Document, Kind::Int, Kind::Int], Kind::Document),
+        "doc_replace" => (
+            vec![Kind::Document, Kind::Int, Kind::Int, Kind::Document],
+            Kind::Document,
+        ),
+        "doc_insert" => (
+            vec![Kind::Document, Kind::Int, Kind::Document],
+            Kind::Document,
+        ),
+        "doc_concat" => (vec![Kind::Document, Kind::Document], Kind::Document),
+        "doc_find" => (vec![Kind::Document, Kind::Document], Kind::Int),
+        "doc_replace_all" => (
+            vec![Kind::Document, Kind::Document, Kind::Document],
+            Kind::Document,
+        ),
         "text_length" => (vec![Kind::Text], Kind::Int),
         "text_at" => (vec![Kind::Text, Kind::Int], Kind::Text),
         "trim" | "lower_ascii" => (vec![Kind::Text], Kind::Text),
@@ -17,6 +48,20 @@ pub fn signature(name: &str) -> Option<(Vec<Kind>, Kind)> {
     Some((args, result))
 }
 
+fn blocks(v: &Value) -> Result<&crate::document_blocks::StructuredDocument> {
+    if let Value::Blocks(v) = v {
+        Ok(v)
+    } else {
+        fail("Blocks required")
+    }
+}
+fn doc(v: &Value) -> Result<&crate::document::Document> {
+    if let Value::Document(d) = v {
+        Ok(d)
+    } else {
+        fail("Document required")
+    }
+}
 fn text(v: &Value) -> Result<&str> {
     if let Value::Text(s) = v {
         Ok(s)
@@ -99,6 +144,54 @@ pub fn apply(name: &str, args: &[Value]) -> Result<Value> {
         return fail("Builtin argument type mismatch");
     }
     let v = match name {
+        "blocks" => Value::Blocks(crate::document_blocks::StructuredDocument::new(
+            vec![],
+            vec![],
+        )?),
+        "block_count" => Value::Int(blocks(&args[0])?.count() as i32),
+        "block_add" => Value::Blocks(blocks(&args[0])?.append(
+            text(&args[1])?,
+            text(&args[2])?,
+            doc(&args[3])?.clone(),
+        )?),
+        "block_text" => Value::Document(blocks(&args[0])?.text(text(&args[1])?)?),
+        "block_replace" => {
+            Value::Blocks(blocks(&args[0])?.replace_text(text(&args[1])?, doc(&args[2])?.clone())?)
+        }
+        "block_link" => Value::Blocks(blocks(&args[0])?.link(text(&args[1])?, text(&args[2])?)?),
+        "block_attribute" => Value::Blocks(blocks(&args[0])?.attribute(
+            text(&args[1])?,
+            text(&args[2])?,
+            text(&args[3])?,
+        )?),
+        "block_metadata" => {
+            Value::Blocks(blocks(&args[0])?.set_metadata(text(&args[1])?, text(&args[2])?)?)
+        }
+        "document" => Value::Document(crate::document::Document::new(text(&args[0])?)?),
+        "doc_bytes" => Value::Int(doc(&args[0])?.bytes() as i32),
+        "doc_scalars" => Value::Int(doc(&args[0])?.scalars()?),
+        "doc_length" => Value::Int(doc(&args[0])?.graphemes()?),
+        "doc_slice" => Value::Document(doc(&args[0])?.slice(int(&args[1])?, int(&args[2])?)?),
+        "doc_delete" => Value::Document(doc(&args[0])?.replace(
+            int(&args[1])?,
+            int(&args[2])?,
+            &crate::document::Document::new("")?,
+        )?),
+        "doc_replace" => Value::Document(doc(&args[0])?.replace(
+            int(&args[1])?,
+            int(&args[2])?,
+            doc(&args[3])?,
+        )?),
+        "doc_insert" => Value::Document(doc(&args[0])?.replace(
+            int(&args[1])?,
+            int(&args[1])?,
+            doc(&args[2])?,
+        )?),
+        "doc_concat" => Value::Document(doc(&args[0])?.concat(doc(&args[1])?)?),
+        "doc_find" => Value::Int(doc(&args[0])?.find(doc(&args[1])?)?),
+        "doc_replace_all" => {
+            Value::Document(doc(&args[0])?.replace_all(doc(&args[1])?, doc(&args[2])?)?)
+        }
         "text_length" => Value::Int(text(&args[0])?.chars().count() as i32),
         "text_at" => {
             let index = int(&args[1])?;

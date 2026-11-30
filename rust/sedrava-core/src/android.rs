@@ -84,6 +84,7 @@ pub fn validate_application_id(value: &str) -> Result<()> {
     Ok(())
 }
 pub fn generate(program: &Program, application_id: &str) -> Result<AndroidProject> {
+    if crate::document::uses_document(program) { return fail("E_DOCUMENT: native target only"); }
     validate_application_id(application_id)?;
     if program.screens.is_empty() {
         return fail("Android requires at least one app screen");

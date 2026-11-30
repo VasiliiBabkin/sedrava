@@ -503,6 +503,9 @@ pub fn evaluate_full(
     types: &BTreeMap<String, Kind>,
     functions: &BTreeMap<String, PureFunction>,
 ) -> Result<Value> {
+    crate::document::budgeted(|| evaluate_inner(expr, values, types, functions))
+}
+fn evaluate_inner(expr: &Expr, values: &State, types: &BTreeMap<String, Kind>, functions: &BTreeMap<String, PureFunction>) -> Result<Value> {
     match expr {
         Expr::Int(v) => Ok(Value::Int(check_i32(*v)?)),
         Expr::Bool(v) => Ok(Value::Bool(*v)),
@@ -590,6 +593,12 @@ pub fn evaluate_full(
         Expr::Binary(op, left, right) => {
             let a = evaluate_full(left, values, types, functions)?;
             let b = evaluate_full(right, values, types, functions)?;
+            if matches!(op, Binary::Eq | Binary::Ne) {
+                if let (Value::Document(a), Value::Document(b)) = (&a,&b) {
+                    crate::document::charge(a.bytes().max(b.bytes()))?;
+                }
+                if let (Value::Blocks(a), Value::Blocks(b)) = (&a,&b) { crate::document::charge(a.bytes().max(b.bytes()))?; }
+            }
             let result = match op {
                 Binary::Eq => return Ok(Value::Bool(a == b)),
                 Binary::Ne => return Ok(Value::Bool(a != b)),

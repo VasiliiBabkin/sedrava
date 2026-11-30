@@ -70,3 +70,7 @@ cargo test --manifest-path rust/Cargo.toml --locked --all-targets
 
 
 [Декларативный CRUD A43](INTEGRATED_CRUD_A43.ru.md) · [Учебники](../book/README.md).
+
+## Исследовательская ветка L-DOC
+
+[Большие тексты и структурированные документы](L_DOC_NATIVE_PREVIEW.ru.md) — отдельный native кандидат, не возможности опубликованной alpha.5. [ТЗ интеграции с SedravaOS](SEDRAVAOS_L_DOC_STORAGE_TASK.ru.md).

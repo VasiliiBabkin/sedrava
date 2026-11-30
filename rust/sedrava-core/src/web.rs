@@ -394,6 +394,7 @@ fn validate_state_types(program: &Program) -> Result<()> {
 /// Throws a clear error on unsupported features instead of producing a
 /// misleading, incomplete application.
 pub fn generate_web(program: &Program) -> Result<String> {
+    if crate::document::uses_document(program) { return fail("E_DOCUMENT: native target only"); }
     if program.screens.is_empty() {
         return fail("Missing native Web screen");
     }

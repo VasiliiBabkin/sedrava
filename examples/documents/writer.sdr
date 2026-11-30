@@ -1,0 +1,17 @@
+app "Sedrava Writer — native preview"
+state body = document("")
+persist body
+state allowed = true
+rule allowed and doc_bytes(body) <= 2097152
+action add_heading:
+    body = doc_insert(body, 0, document("Заголовок\n"))
+action replace_marker:
+    body = doc_replace_all(body, document("MARKER"), document("Проверено"))
+action reject:
+    body = doc_insert(body, 0, document("X"))
+    allowed = false
+action overflow:
+    body = doc_concat(body, body)
+    body = doc_concat(body, body)
+action clear:
+    body = document("")

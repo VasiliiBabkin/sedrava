@@ -1,0 +1,18 @@
+app "Sedrava structured document"
+state page = blocks()
+persist page
+state valid = true
+rule valid
+action create:
+    page = block_add(page, "h1", "heading", document("Заголовок"))
+    page = block_add(page, "p1", "paragraph", document("Первый абзац"))
+    page = block_add(page, "l1", "list_item", document("Пункт списка"))
+    page = block_link(page, "p1", "h1")
+    page = block_attribute(page, "h1", "level", "1")
+    page = block_metadata(page, "author", "Sedrava")
+action edit:
+    page = block_replace(page, "p1", doc_concat(block_text(page, "p1"), document(" обновлён")))
+action reject:
+    page = block_replace(page, "p1", document("Не должно сохраниться"))
+    valid = false
+test example: create, edit -> block_count(page) == 3 and doc_find(block_text(page, "p1"), document("обновлён")) >= 0

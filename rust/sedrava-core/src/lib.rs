@@ -7,6 +7,9 @@
 pub mod android;
 pub mod collections;
 pub mod database;
+pub mod document;
+pub mod document_blocks;
+pub mod document_store;
 pub mod effects;
 pub mod expr;
 #[cfg(unix)]

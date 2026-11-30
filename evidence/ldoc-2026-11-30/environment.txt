@@ -1,0 +1,14 @@
+2026-11-30T17:20:17+03:00
+Linux 6.8.0-151-generic x86_64
+Architecture:                            x86_64
+CPU(s):                                  2
+Model name:                              Intel Xeon Processor (Skylake, IBRS)
+Thread(s) per core:                      1
+Core(s) per socket:                      1
+               total        used        free      shared  buff/cache   available
+Mem:           7.8Gi       1.2Gi       686Mi        65Mi       6.3Gi       6.6Gi
+Swap:          2.0Gi       391Mi       1.6Gi
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/vda1        76G   59G   14G  82% /
+rustc 1.100.0 (0ef1bc386 2026-11-09)
+a635444bbaf118aa3a50cb6745e2f48580ac30b7

@@ -10,3 +10,5 @@ playwright-report/
 test-results/
 
 rust/target/
+
+research/ldoc-bench/target/

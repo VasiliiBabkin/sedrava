@@ -27,7 +27,7 @@ fn usage() {
            sedrava check FILE\n\
            sedrava effects FILE [--target app|web|android]\n\
            sedrava test FILE\n\
-           sedrava run FILE [ACTION ...] [--state-file PATH]\n\
+           sedrava run FILE [ACTION ...] [--state-file PATH] [--document-input STATE] [--document-output STATE]\n\
            sedrava inspect FILE
            sedrava ir FILE
            sedrava ir-candidate FILE
@@ -132,35 +132,44 @@ fn write_snapshot(path: &Path, raw: &str) -> Result<()> {
     Ok(())
 }
 
-fn read_snapshot(path: &Path) -> Result<String> {
-    let meta = fs::metadata(path).map_err(|e| Error(format!("Cannot stat snapshot: {e}")))?;
-    if meta.len() > 800_000 {
-        return Err(Error("Snapshot file too large".into()));
-    }
-    fs::read_to_string(path).map_err(|e| Error(format!("Cannot read snapshot: {e}")))
+fn read_snapshot(path: &Path, document: bool) -> Result<String> {
+    let max = if document { sedrava_core::document::MAX_SNAPSHOT_BYTES } else { 800_000 };
+    let before=fs::metadata(path).map_err(|e| Error(format!("Cannot stat snapshot: {e}")))?;
+    if !before.is_file() || before.len() > max as u64 { return Err(Error("Snapshot file too large or not regular".into())); }
+    let file = fs::File::open(path).map_err(|e| Error(format!("Cannot open snapshot: {e}")))?;
+    let meta = file.metadata().map_err(|e| Error(format!("Cannot stat snapshot: {e}")))?;
+    if !meta.is_file() || meta.len() > max as u64 { return Err(Error("Snapshot file too large or not regular".into())); }
+    let mut raw = String::new();
+    file.take(max as u64 + 1).read_to_string(&mut raw).map_err(|e| Error(format!("Cannot read snapshot: {e}")))?;
+    if raw.len() > max { return Err(Error("Snapshot file too large".into())); }
+    Ok(raw)
 }
-
-/// The Python CLI accepts --state-file before or after the action list.
-fn run_options(args: &[String]) -> Result<(Vec<String>, Option<PathBuf>)> {
-    let mut actions = Vec::new();
-    let mut state_file = None;
-    let mut index = 0;
-    while index < args.len() {
-        if args[index] == "--state-file" {
-            if state_file.is_some() || index + 1 >= args.len() {
-                return Err(Error("Expected exactly one --state-file PATH".into()));
+#[derive(Default)]
+struct RunOptions {
+    actions: Vec<String>,
+    state_file: Option<PathBuf>,
+    document_input: Option<String>,
+    document_output: Option<String>,
+}
+fn run_options(args: &[String]) -> Result<RunOptions> {
+    let mut options = RunOptions::default();
+    let mut it = args.iter();
+    while let Some(arg) = it.next() {
+        match arg.as_str() {
+            "--state-file" | "--document-input" | "--document-output" => {
+                let v = it.next().filter(|s| !s.starts_with("--")).ok_or_else(|| Error(format!("Missing value for {arg}")))?;
+                let repeated = match arg.as_str() {
+                    "--state-file" => options.state_file.replace(PathBuf::from(v)).is_some(),
+                    "--document-input" => options.document_input.replace(v.clone()).is_some(),
+                    _ => options.document_output.replace(v.clone()).is_some(),
+                };
+                if repeated { return Err(Error(format!("Duplicate {arg}"))); }
             }
-            state_file = Some(PathBuf::from(&args[index + 1]));
-            index += 2;
-        } else {
-            if args[index].starts_with("--") {
-                return Err(Error(format!("Unknown run option: {}", args[index])));
-            }
-            actions.push(args[index].clone());
-            index += 1;
+            _ if arg.starts_with("--") => return Err(Error(format!("Unknown run option: {arg}"))),
+            _ => options.actions.push(arg.clone()),
         }
     }
-    Ok((actions, state_file))
+    Ok(options)
 }
 
 #[cfg(unix)]
@@ -685,21 +694,35 @@ fn run() -> Result<()> {
             println!("PASS: {} Sedrava tests", run_tests(&program)?);
         }
         "run" => {
-            let (actions, state_file) = run_options(&args[3..])?;
+            let RunOptions { actions, state_file, document_input, document_output } = run_options(&args[3..])?;
+            for name in document_input.iter().chain(document_output.iter()) {
+                if !matches!(program.states.get(name),Some(sedrava_core::Value::Document(_)|sedrava_core::Value::Blocks(_))) {
+                    return Err(Error("E_DOCUMENT: named mutable Document or Blocks state required".into()));
+                }
+            }
             if let Some(path) = state_file.as_deref() {
                 if path.exists() && fs::canonicalize(path).ok() == fs::canonicalize(source).ok() {
                     return Err(Error("Snapshot must differ from source file".into()));
                 }
             }
-            let initial = if let Some(path) = state_file.as_deref().filter(|path| path.exists()) {
-                restore_snapshot(&program, &read_snapshot(path)?)?
+            let mut initial = if let Some(path) = state_file.as_deref().filter(|path| path.exists()) {
+                restore_snapshot(&program, &read_snapshot(path,sedrava_core::snapshot::document_schema(&program))?)?
             } else {
                 program.states.clone()
             };
+            if let Some(name) = document_input {
+                let structured=matches!(initial.get(&name),Some(sedrava_core::Value::Blocks(_)));
+                let max=if structured {sedrava_core::document::MAX_SNAPSHOT_BYTES} else {sedrava_core::document::MAX_BYTES};
+                let mut bytes=Vec::new();
+                std::io::stdin().lock().take(max as u64+1).read_to_end(&mut bytes).map_err(|e| Error(format!("E_DOCUMENT: stdin: {e}")))?;
+                let value=if structured {sedrava_core::Value::Blocks(sedrava_core::document_blocks::StructuredDocument::from_json(&bytes)?)}else{sedrava_core::Value::Document(sedrava_core::document::Document::from_utf8(&bytes)?)};
+                initial.insert(name,value);
+                if !sedrava_core::runtime::valid_state(&program,&initial) { return Err(Error("E_DOCUMENT: imported state violates rules".into())); }
+            }
             let (final_state, output) = if program.has_navigation {
                 let (state, stack) = run_session_from(&program, &initial, &actions)?;
                 let values = resolve(&program, &state)?;
-                let result = json!({"state":values,"stack":stack});
+                let result = if document_output.is_some() { serde_json::Value::Null } else { json!({"state":values,"stack":stack}) };
                 (state, result)
             } else {
                 let mut state = initial;
@@ -712,8 +735,8 @@ fn run() -> Result<()> {
                     }
                     state = next;
                 }
-                let result = serde_json::to_value(resolve(&program, &state)?)
-                    .map_err(|e| Error(e.to_string()))?;
+                let values=resolve(&program,&state)?;
+                let result = if document_output.is_some() { serde_json::Value::Null } else { serde_json::to_value(values).map_err(|e| Error(e.to_string()))? };
                 (state, result)
             };
             if let Some(path) = state_file.as_deref() {
@@ -721,10 +744,16 @@ fn run() -> Result<()> {
                 let snapshot = serialize_state(&program, &final_state)?;
                 write_snapshot(path, &snapshot)?;
             }
-            println!(
-                "{}",
-                serde_json::to_string(&output).map_err(|e| Error(e.to_string()))?
-            );
+            if let Some(name)=document_output {
+                let mut stdout=std::io::stdout().lock();
+                match &final_state[&name] {
+                    sedrava_core::Value::Document(d)=>stdout.write_all(d.as_str().as_bytes()),
+                    sedrava_core::Value::Blocks(b)=>stdout.write_all(&b.to_json()?),
+                    _=>return Err(Error("E_DOCUMENT: output type mismatch".into())),
+                }.map_err(|e| Error(format!("E_DOCUMENT: stdout: {e}")))?;
+            } else {
+                println!("{}",serde_json::to_string(&output).map_err(|e| Error(e.to_string()))?);
+            }
         }
         "ir" if args.len() == 3 => {
             let ir = sedrava_core::ir::export(&program)?;
