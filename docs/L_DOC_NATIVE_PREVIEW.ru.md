@@ -61,3 +61,11 @@ Blocks schema 1: ordered `blocks` (heading, paragraph, text, list_item), каж�
 ## 7. Фактическая приёмка native debug candidate
 
 `cargo test --locked --offline --all-targets`: 103 passed, 0 failed, 0 ignored. Реальный CLI: 1048606 -> 1048637 UTF-8 bytes, точный SHA256 5ff91902321fed087870d8dc17216a4c2c14a77eaf9d904c7a65dd8989496909; strict UTF-8, rollback, 2 MiB save/reopen, структурированный JSON import/export, stable IDs, отрицательные случаи; отдельные проверки action work budget, aggregate limit, snapshot structure limit. A43 56 direct HTTP, A44 CLI, A45 42 HTTP PASS. Первоначальная ошибка в embedded test `create edit` исправлена на `create, edit`, повторная приёмка PASS. Исследовательский benchmark RSS/CSV и логи в `evidence/ldoc-2026-11-30`. Независимый CI/GUI/реальная ОС не квалифицированы; основную ветку, опубликованный релиз и сайт не изменяли.
+
+### Совместимость имён
+
+Новые имена функций document, doc_*, blocks и block_* из таблицы зарезервированы стандартной библиотекой; ранее объявленная пользовательская функция с совпадающим именем потребует переименования. Snapshot schema 1 сохранён для прежних типов; перенос Text в Document или Blocks меняет fingerprint, поэтому старый снимок не принимается автоматически. Для миграции явно экспортировать проверенный текст и импортировать в новую программу/новый снимок.
+
+### Оптимизированная сборка
+
+`cargo build --offline --locked --release --manifest-path rust/Cargo.toml --bin sedrava` — PASS. Повторены все CLI проверки (plain, Blocks, resource budgets), embedded test — PASS. SHA-256 и source SHA в evidence/ldoc-2026-11-30/candidate-sha256.txt. Бинарник хранится приватно на VDS, не опубликованный релиз; прежний вывод --version не отличает кандидата от alpha.5, идентифицировать по SHA.

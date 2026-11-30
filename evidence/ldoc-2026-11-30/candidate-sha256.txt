@@ -1,0 +1,3 @@
+f37561605a3204f551fdf94389589dc2b917ef81db32d8ff5190d2f01aedfa80  ../ldoc-candidate-bin/sedrava
+source=e4495b2ed54f9fc4b677ffd4dbe592c85f3716a8
+build=cargo build --offline --locked --release --manifest-path rust/Cargo.toml --bin sedrava

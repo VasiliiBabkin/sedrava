@@ -1,0 +1,4 @@
+PASS L-DOC CLI: input 1048606 bytes, output 1048637 bytes, exact SHA256 5ff91902321fed087870d8dc17216a4c2c14a77eaf9d904c7a65dd8989496909, two actions, snapshot/reopen, 8 negative cases, empty, 2 MiB limit
+PASS L-DOC Blocks CLI: stable IDs, links, metadata, edit one block, invariant refusal, strict structured import/export and reopen
+PASS L-DOC budgets CLI: repeated pure operations, aggregate document limit, JSON structure budget, unchanged snapshot
+PASS: 1 Sedrava tests
